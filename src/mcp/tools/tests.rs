@@ -210,3 +210,19 @@ fn a_panicking_tool_fails_alone_and_leaves_the_document_as_it_was() {
     assert_eq!(doc.lock().s.items.len(), 1, "the half-done delete is rolled back");
     assert_eq!(squares(&s, 1).len(), 1, "the next call works");
 }
+
+#[test]
+fn tabs_are_set_changed_and_removed() {
+    let (s, doc) = server();
+    let out = reply(s.add_items(args(json!({"items": [{"shape": {"kind": "rect", "x": 0, "y": 0, "w": 100, "h": 50}, "tabs": {"size": 0.2, "mode": "distance", "distance": 20}}]}))));
+    let id = out["ids"][0].as_u64().unwrap();
+    assert_eq!(out["items"][0]["tabs"]["distance"], 20.0);
+    assert!(error(s.add_items(args(json!({"items": [{"shape": {"kind": "text", "x": 0, "y": 0, "size": 5, "text": "A"}, "tabs": {"size": 0.2, "mode": "count", "count": 2}}]})))).contains("paths"));
+    assert!(error(s.update_item(args(json!({"id": id, "tabs": {"size": 0.2, "mode": "count", "count": 0}})))).contains("count"));
+    reply(s.update_item(args(json!({"id": id, "tabs": {"size": 0.3, "mode": "count", "count": 4}}))));
+    assert_eq!(doc.lock().item(id).unwrap().tabs, Some(Tabs { size: 0.3, place: crate::model::TabPlace::Count { count: 4 } }));
+    reply(s.update_item(args(json!({"id": id, "name": "kept"}))));
+    assert!(doc.lock().item(id).unwrap().tabs.is_some(), "a missing tabs field leaves them");
+    reply(s.update_item(args(json!({"id": id, "tabs": null}))));
+    assert!(doc.lock().item(id).unwrap().tabs.is_none());
+}

@@ -8,7 +8,7 @@ mod geometry;
 mod tests;
 
 use crate::library::Library;
-use crate::model::{Contour, Document, Img, Op, Overrides, Shape, geom};
+use crate::model::{Contour, Document, Img, Op, Overrides, Shape, TabPlace, Tabs, geom};
 use geometry::{Affine, Sub, apply, parse_path, place, scales, transform};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -94,6 +94,24 @@ struct Piece {
     image: Option<Img>,
     /// Outermost group tag (Scriber groups are flat).
     group: Option<String>,
+    tabs: Option<Tabs>,
+}
+
+/// The element's tabs (`customData.tabBreaks`), when switched on. Scriber places tabs by the rule,
+/// so hand-placed ones (`manualEdited`) come in spread by the rule too.
+fn tabs(d: &Value) -> Option<(Tabs, bool)> {
+    let tb = &d["customData"]["tabBreaks"];
+    if tb["enabled"] != true {
+        return None;
+    }
+    let p = &tb["params"];
+    let place = match p["tabMode"].as_str()? {
+        "TabNum" => TabPlace::Count { count: p["tabNum"].as_u64()? as u32 },
+        "TabDist" => TabPlace::Distance { distance: p["tabDist"].as_f64()? },
+        _ => return None,
+    };
+    let t = Tabs { size: p["tabSize"].as_f64().unwrap_or(Tabs::default().size), place };
+    t.error().is_none().then_some((t, tb["manualEdited"] == true))
 }
 
 struct Zip(zip::ZipArchive<std::io::Cursor<Vec<u8>>>);
@@ -252,6 +270,7 @@ pub fn read(bytes: Vec<u8>, lib: &Library) -> Result<Imported, String> {
 
     let mut pieces = Vec::new();
     let mut unbound = 0;
+    let mut manual_tabs = 0;
     for d in &displays {
         let id = d["id"].as_str().unwrap_or_default();
         let ty = type_name(d);
@@ -282,10 +301,17 @@ pub fn read(bytes: Vec<u8>, lib: &Library) -> Result<Imported, String> {
         };
         let tag = d["layerTag"].as_str().or(d["layerColor"].as_str()).unwrap_or("#000000").to_lowercase();
         let group = d["groupTags"].as_array().and_then(|g| g.last()).and_then(Value::as_str).map(String::from);
-        pieces.push(Piece { key: Key { tag, kind, settings }, name: label, shape, image, group });
+        let tabs = matches!(shape, Shape::Path { .. }).then(|| tabs(d)).flatten().map(|(t, manual)| {
+            manual_tabs += manual as usize;
+            t
+        });
+        pieces.push(Piece { key: Key { tag, kind, settings }, name: label, shape, image, group, tabs });
     }
     if unbound > 0 {
         notes.push(format!("{unbound} elements had no processing type in the project; they are on no-output layers."));
+    }
+    if manual_tabs > 0 {
+        notes.push(format!("{manual_tabs} elements had tabs placed by hand in xTool Studio; Scriber spread them again by their count or distance."));
     }
     if pieces.is_empty() {
         return Err(format!("nothing to import{}", if skipped.is_empty() { String::new() } else { format!(": {}", skipped.join("; ")) }));
@@ -331,6 +357,7 @@ pub fn read(bytes: Vec<u8>, lib: &Library) -> Result<Imported, String> {
             (_, shape) => shape,
         };
         let id = doc.add_to(layer, &p.name, shape);
+        doc.item_mut(id).unwrap().tabs = p.tabs;
         if let Some(g) = p.group {
             groups.entry(g).or_default().push(id);
         }

@@ -85,5 +85,5 @@ types: `PATH` (inline `dPath` or the `vectors/svg` store; `M L H V C S Q T A Z`,
 relative), `LINE`, `RECT` (`radius` or `primitiveCornerData`), `CIRCLE`, `REGULAR_POLYGON`, `STAR`,
 `TEXT` (its `charJSONs` glyph paths) and `BITMAP` (`resources/<sha256>.png`). Each element's
 `transform` is applied to its local outline, so rotation, scale and the `CIRCLE` 0.01 scale come out
-right. Other types (QR, …) are skipped and listed. The mapping is in the
+right. Tabs (`customData.tabBreaks`) come in with their count or spacing and size. Other types (QR, …) are skipped and listed. The mapping is in the
 [.xs format notes](../xs-format) (section 6).

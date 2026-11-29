@@ -9,7 +9,7 @@ mod tests;
 
 use crate::library::{Library, Operation, Setting};
 use crate::model::layer::op_operation;
-use crate::model::{Op, Shape, State, geom};
+use crate::model::{Op, Shape, State, TabPlace, Tabs, geom};
 use anyhow::{Context, bail};
 use files::{Kind, Outline};
 use serde_json::{Map, Value, json};
@@ -60,6 +60,16 @@ fn rgba_png(png: &[u8]) -> Option<(Vec<u8>, [u32; 2])> {
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png).ok()?;
     Some((out.into_inner(), [img.width(), img.height()]))
+}
+
+/// xTool's `customData.tabBreaks`: the placing rule and the tabs' centres (world mm, as the path).
+fn tab_breaks(t: &Tabs, contours: &[crate::model::Contour]) -> Value {
+    let params = match t.place {
+        TabPlace::Count { count } => json!({"tabSize": t.size, "tabMode": "TabNum", "tabNum": count}),
+        TabPlace::Distance { distance } => json!({"tabSize": t.size, "tabMode": "TabDist", "tabDist": distance}),
+    };
+    let points: Vec<Value> = t.points(contours).into_iter().map(|[x, y]| json!({"id": uuid(), "x": x, "y": y})).collect();
+    json!({"enabled": true, "manualEdited": false, "params": params, "points": points})
 }
 
 /// One binding: the elements of one Scriber layer that get one processing type, and their numbers.
@@ -223,7 +233,11 @@ pub fn xs(s: &State, lib: &Library, name: &str, include_no_output: bool) -> anyh
                 let boxes: Vec<_> = contours.iter().filter(|c| !c.vertices.is_empty()).map(|c| c.bbox()).collect();
                 let outline = Outline { path, bbox: geom::union(&boxes).unwrap_or_default(), closed: contours.iter().all(|c| c.closed), compound: contours.len() > 1 };
                 z += 1;
-                (kind, files::display(&uuid(), &tag, [r, g, b], z, area, outline))
+                let mut display = files::display(&uuid(), &tag, [r, g, b], z, area, outline);
+                if let (Some(t), Shape::Path { contours }) = (&item.tabs, &item.shape) {
+                    display["customData"]["tabBreaks"] = tab_breaks(t, contours);
+                }
+                (kind, display)
             };
             let n = layer_data.len() + 1;
             layer_data.entry(tag.clone()).or_insert_with(|| json!({"name": layer.name, "order": n, "visible": true}));

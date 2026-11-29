@@ -81,7 +81,7 @@ mod tests {
     #[test]
     fn fill_keeps_holes_and_cache_is_reused() {
         let shape = Shape::Path { contours: vec![Contour::rect(0.0, 0.0, 10.0, 10.0, 0.0), Contour::rect(3.0, 3.0, 4.0, 4.0, 0.0)] };
-        let item = Item { id: 1, name: String::new(), layer: 1, shape, note: String::new(), rotation: 0.0 };
+        let item = Item { id: 1, name: String::new(), layer: 1, shape, note: String::new(), rotation: 0.0, tabs: None };
         let mut cache = GeometryCache::default();
         let (verts, idx) = cache.get(&item, true, 0.1).fill.clone().unwrap();
         // Area of the triangles = outer square minus the hole.
@@ -100,7 +100,7 @@ mod tests {
     #[test]
     fn circles_stay_round_at_every_zoom() {
         let (c, r) = ([100.0, 100.0], 45.0);
-        let item = Item { id: 1, name: String::new(), layer: 1, shape: Shape::path(Contour::circle(c[0], c[1], r)), note: String::new(), rotation: 0.0 };
+        let item = Item { id: 1, name: String::new(), layer: 1, shape: Shape::path(Contour::circle(c[0], c[1], r)), note: String::new(), rotation: 0.0, tabs: None };
         let mut cache = GeometryCache::default();
         for ppp in [1.0f32, 1.25, 1.5, 2.0] {
             // 0.5 % to 400 % (100 % = 3.78 points per mm) in 0.25 % steps.

@@ -217,7 +217,7 @@ mod tests {
     use super::*;
 
     fn item(shape: Shape) -> Item {
-        Item { id: 7, name: String::new(), layer: 1, shape, note: String::new(), rotation: 0.0 }
+        Item { id: 7, name: String::new(), layer: 1, shape, note: String::new(), rotation: 0.0, tabs: None }
     }
 
     #[test]

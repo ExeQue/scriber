@@ -34,6 +34,9 @@ pub fn item(d: &Document, i: &Item, verbose: bool) -> Value {
     v["op"] = json!(d.s.op(i));
     v["bbox"] = json!(i.shape.metrics().bbox);
     v["rotation"] = json!(i.rotation);
+    if let Some(t) = i.tabs {
+        v["tabs"] = json!(t);
+    }
     if !verbose {
         match &i.shape {
             Shape::Path { contours } => {

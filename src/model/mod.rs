@@ -14,6 +14,7 @@ pub mod layer;
 pub mod ops;
 pub mod preflight;
 pub mod preview;
+pub mod tabs;
 pub mod text;
 pub mod turn;
 pub mod workspace;
@@ -22,6 +23,7 @@ pub use geom::{BBox, Contour, Point, Transform};
 pub use guides::Guide;
 pub use item::{Item, Op, Shape};
 pub use layer::{Layer, Overrides};
+pub use tabs::{TabPlace, Tabs};
 pub use constraints::{Constraint, Kind, Ref};
 pub use ops::BoolOp;
 pub use workspace::Workspace;
@@ -219,7 +221,7 @@ impl Document {
     pub fn add_to(&mut self, layer: u64, name: &str, shape: Shape) -> u64 {
         let id = self.new_id();
         let rotation = turn::own_rotation(&shape);
-        self.s.items.push(Item { id, name: name.into(), layer, shape, note: String::new(), rotation });
+        self.s.items.push(Item { id, name: name.into(), layer, shape, note: String::new(), rotation, tabs: None });
         self.touch();
         id
     }

@@ -62,3 +62,22 @@ does not have (after you switch machines) falls back to its default, and the pre
 
 This is how you get two engraving depths in one job: two engrave layers with different settings or
 profiles.
+
+## Tabs
+
+A part that is cut free too early can move: air assist may blow it under the laser, where the next
+pass burns it. **Tabs** keep it in the sheet: short pieces of the cut line that the laser leaves
+uncut, so you break the part out afterwards.
+
+Select a path and tick **Tabs** in the properties panel. Choose how they are placed:
+
+- **Every**: a tab every so many mm along the line (default 20 mm), starting that far from the
+  start of each contour.
+- **Count**: that many tabs on each contour, evenly spread.
+
+**Tab size** is the length of each uncut piece (default 0.2 mm). Tabs follow the shape: when you
+change it, they are spread again by the same rule.
+
+Tabs go into the [xTool Studio export](./exporting#xtool-studio-projects) as xTool's own tabs, and
+tabs in an imported `.xs` project come into Scriber. The SVG and DXF exports draw the full line;
+set tabs in the other program if it needs them.

@@ -5,7 +5,7 @@ use super::snap::Aid;
 use super::labels::{OPEN_SCORED, op_help, op_label};
 use super::layers::layer_combo;
 use crate::model::turn;
-use crate::model::{BBox, Op, Shape, State, Transform};
+use crate::model::{BBox, Op, Shape, State, TabPlace, Tabs, Transform};
 use eframe::egui::{self, RichText};
 
 impl App {
@@ -169,6 +169,10 @@ impl App {
                     ui.separator();
                     changed |= shape_editor(ui, &mut item.shape);
                     let item = d.item_mut(*id).unwrap();
+                    if matches!(item.shape, Shape::Path { .. }) {
+                        ui.separator();
+                        changed |= tabs_editor(ui, &mut item.tabs);
+                    }
                     ui.separator();
                     ui.label("Note");
                     changed |= ui.add(egui::TextEdit::multiline(&mut item.note).desired_rows(2).desired_width(f32::INFINITY)).changed();
@@ -369,6 +373,49 @@ fn field_label(key: &str) -> String {
 }
 
 /// Edit any shape's numbers and text through its JSON form, so every shape kind gets a form for free.
+/// Tabs: on or off, how they are spread and how long each is.
+fn tabs_editor(ui: &mut egui::Ui, tabs: &mut Option<Tabs>) -> bool {
+    let mut on = tabs.is_some();
+    let mut changed = ui
+        .checkbox(&mut on, "Tabs")
+        .on_hover_text("Leave short pieces of the line uncut, so the part stays in the sheet until you break it out.")
+        .changed();
+    if changed {
+        *tabs = on.then_some(Tabs { size: 0.2, place: TabPlace::Distance { distance: 20.0 } });
+    }
+    let Some(t) = tabs else { return changed };
+    egui::Grid::new("tabs").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+        ui.label("Place");
+        let by_count = matches!(t.place, TabPlace::Count { .. });
+        ui.horizontal(|ui| {
+            if ui.selectable_label(!by_count, "Every").clicked() && by_count {
+                t.place = TabPlace::Distance { distance: 20.0 };
+                changed = true;
+            }
+            if ui.selectable_label(by_count, "Count").clicked() && !by_count {
+                t.place = TabPlace::Count { count: 2 };
+                changed = true;
+            }
+        });
+        ui.end_row();
+        match &mut t.place {
+            TabPlace::Distance { distance } => {
+                ui.label("Distance");
+                changed |= ui.add(egui::DragValue::new(distance).speed(0.5).range(1.0..=10_000.0).max_decimals(2).suffix(" mm")).changed();
+            }
+            TabPlace::Count { count } => {
+                ui.label("Per contour");
+                changed |= ui.add(egui::DragValue::new(count).speed(0.1).range(1..=1000)).changed();
+            }
+        }
+        ui.end_row();
+        ui.label("Tab size");
+        changed |= ui.add(egui::DragValue::new(&mut t.size).speed(0.05).range(0.05..=50.0).max_decimals(2).suffix(" mm")).changed();
+        ui.end_row();
+    });
+    changed
+}
+
 fn shape_editor(ui: &mut egui::Ui, shape: &mut Shape) -> bool {
     let mut v = serde_json::to_value(&*shape).unwrap();
     let mut changed = false;

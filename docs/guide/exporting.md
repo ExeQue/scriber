@@ -28,6 +28,7 @@ settings from your [material library](./machines-and-materials) (and the layer's
   `include_no_output: false` leaves them out.
 - xTool groups layers by colour. When two Scriber layers have the same colour, the later one gets a
   colour one step away (e.g. `#fe0003` next to `#fe0002`), so they stay separate layers in xTool.
+- [Tabs](./layers#tabs) become xTool's tabs, with the same spacing or count and size.
 - Images are engraved as bitmaps. Rotated images are skipped, and the export says so.
 - The machine must be an xTool machine with a device code (all built-in xTool machines have one).
   With no machine chosen, the project is written for an M2 with the 10 W laser, with a note.

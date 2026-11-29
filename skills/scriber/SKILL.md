@@ -112,6 +112,10 @@ To follow a review:
    (a dither): `update_layer` with `image_mode`, an id from the machine's `image_modes` in
    `list_machines` (e.g. `bayer`); `""` goes back to the machine's default.
 3. Kerf: for parts that must fit, `offset` the outline by half the kerf and cut the copy.
+   Tabs: give cut paths `tabs` in `add_items` or `update_item` (e.g. `{"size": 0.2, "mode":
+   "distance", "distance": 20}` = a 0.2 mm uncut piece every 20 mm, or `"mode": "count", "count": 2`;
+   `null` in `update_item` removes them) so parts stay in the sheet and are not blown under the
+   laser. They go into the `.xs` export; SVG and DXF draw the full line.
 4. Run `preflight_check` and fix what it reports (open shapes set to cut, double lines, shapes
    outside the material, details smaller than the beam, ops without settings).
 5. Look at `export_png` with `preview: true`: it shows what the laser makes (burned areas, cut-out

@@ -2,6 +2,7 @@
 
 use super::geom::{BBox, Contour, Point, Transform, bbox_of, rotate_point};
 use super::guides::Guide;
+use super::tabs::Tabs;
 use super::text;
 use cavalier_contours::polyline::PlineSource;
 use std::borrow::Cow;
@@ -126,6 +127,9 @@ pub struct Item {
     /// and its selection box turns with it; see `model/turn.rs` for when a transform resets it.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub rotation: f64,
+    /// Pieces of the line left uncut so the part stays in the sheet (paths only; see `model/tabs.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Tabs>,
 }
 
 fn is_zero(v: &f64) -> bool {

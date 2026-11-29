@@ -2,7 +2,7 @@
 
 use crate::export;
 use crate::model::constraints::attach;
-use crate::model::{BoolOp, Contour, Document, Guide, Kind, Op, Ref, Shape, Shared, Transform, Workspace, text, turn};
+use crate::model::{BoolOp, Contour, Document, Guide, Kind, Op, Ref, Shape, Shared, Tabs, Transform, Workspace, text, turn};
 use base64::Engine;
 use rmcp::handler::server::{router::tool::ToolRouter, wrapper::Parameters};
 use rmcp::model::{CallToolResult, ContentBlock, Implementation, ServerCapabilities, ServerConfig};
@@ -156,6 +156,12 @@ impl ShapeInput {
         }
     }
 
+    /// It builds a path (not text, a dimension or a guide).
+    fn is_path(&self) -> bool {
+        use ShapeInput as S;
+        !matches!(self, S::Text { .. } | S::Dimension { .. } | S::Xline { .. } | S::Ray { .. } | S::Centerline { .. } | S::Centermark { .. })
+    }
+
     /// Why the input cannot be used: a text font that is not installed, a bad curve.
     fn input_error(&self) -> Option<String> {
         match self {
@@ -188,6 +194,20 @@ pub struct NewItem {
     pub fill: Option<bool>,
     pub name: Option<String>,
     pub note: Option<String>,
+    /// Paths only: leave short pieces uncut so the part stays in the sheet, e.g. {"size": 0.2,
+    /// "mode": "distance", "distance": 20} (a tab every 20 mm) or {"size": 0.2, "mode": "count", "count": 2}.
+    pub tabs: Option<Tabs>,
+}
+
+/// Tabs that are wrong, or given for something other than a path.
+fn tabs_error(tabs: Option<&Tabs>, path: bool) -> Option<String> {
+    let t = tabs?;
+    t.error().or_else(|| (!path).then(|| "tabs only apply to paths".to_string()))
+}
+
+/// A field that is there (even as null) is Some, so null can clear.
+fn present_tabs<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<Tabs>>, D::Error> {
+    Option::<Tabs>::deserialize(d).map(Some)
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -224,6 +244,9 @@ pub struct UpdateItem {
     /// Turn the item to this angle in degrees (clockwise positive) about the centre of its own box.
     /// get_document reports each item's rotation; a new shape starts at 0 (text and images: their rotation).
     pub rotation: Option<f64>,
+    /// Paths only: the item's tabs (as in add_items); null removes them.
+    #[serde(default, deserialize_with = "present_tabs")]
+    pub tabs: Option<Option<Tabs>>,
     #[serde(flatten)]
     pub detail: Detail,
 }
@@ -646,7 +669,7 @@ impl Server {
         if p.items.is_empty() {
             return fail("no items given");
         }
-        if let Some(e) = p.items.iter().find_map(|it| it.shape.input_error()) {
+        if let Some(e) = p.items.iter().find_map(|it| it.shape.input_error().or_else(|| tabs_error(it.tabs.as_ref(), it.shape.is_path()))) {
             return fail(e);
         }
         let select = p.select.unwrap_or(false);
@@ -666,7 +689,8 @@ impl Server {
                 let op = if it.fill == Some(true) { Op::Engrave } else { it.op.unwrap_or(default_op) };
                 let layer = it.layer.unwrap_or_else(|| d.layer_for(op));
                 let id = d.add_to(layer, it.name.as_deref().unwrap_or(kind), shape);
-                d.item_mut(id).unwrap().note = it.note.unwrap_or_default();
+                let item = d.item_mut(id).unwrap();
+                (item.note, item.tabs) = (it.note.unwrap_or_default(), it.tabs);
                 if kind == "polygon" {
                     own.push((Kind::Regular, vec![Ref::Item { item: id }]));
                 }
@@ -683,12 +707,16 @@ impl Server {
         })
     }
 
-    #[tool(description = "Change an item's name, layer (or op: moves it to the first layer with that op), note, geometry, rotation (degrees, about its own centre) or (text only) font. The old fill: true is still accepted and means op engrave.")]
+    #[tool(description = "Change an item's name, layer (or op: moves it to the first layer with that op), note, tabs (paths; null removes them), geometry, rotation (degrees, about its own centre) or (text only) font. The old fill: true is still accepted and means op engrave.")]
     fn update_item(&self, Parameters(p): Parameters<UpdateItem>) -> ToolResult {
         if let Some(e) = p.shape.as_ref().and_then(ShapeInput::input_error).or_else(|| p.font.as_deref().and_then(text::font_error)) {
             return fail(e);
         }
-        let is_text = matches!(self.doc.lock().item(p.id).map(|i| &i.shape), Some(Shape::Text { .. }));
+        let (is_text, is_path) = self.doc.lock().item(p.id).map_or((false, false), |i| (matches!(i.shape, Shape::Text { .. }), matches!(i.shape, Shape::Path { .. })));
+        let to_path = p.shape.as_ref().map_or(is_path, ShapeInput::is_path);
+        if let Some(e) = p.tabs.as_ref().and_then(|t| tabs_error(t.as_ref(), to_path)) {
+            return fail(e);
+        }
         if p.font.is_some() && !is_text && !matches!(p.shape, Some(ShapeInput::Text { .. })) {
             return fail("font only applies to text items");
         }
@@ -716,6 +744,9 @@ impl Server {
             }
             if let (Some(f), Shape::Text { font, .. }) = (p.font, &mut item.shape) {
                 *font = f;
+            }
+            if let Some(t) = p.tabs {
+                item.tabs = t;
             }
             if let Some(a) = p.rotation
                 && let Err(e) = d.set_rotation(&[p.id], a)

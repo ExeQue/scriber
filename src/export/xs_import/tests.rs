@@ -239,3 +239,33 @@ fn round_trip_through_the_exporter() {
     }
     assert!(r.skipped.is_empty(), "{:?}", r.skipped);
 }
+
+#[test]
+fn tabs_come_in_with_their_rule_and_go_out_again() {
+    // Two elements from an xTool Studio project: a square with a tab every 20 mm and a circle with 2.
+    let tb = |params: Value, points: Value| json!({"customData": {"tabBreaks": {"enabled": true, "manualEdited": false, "params": params, "points": points}}});
+    let mut square = tb(json!({"tabSize": 0.2, "tabMode": "TabDist", "tabDist": 20}), json!([{"id": "a", "x": 20.000013, "y": 4.999958}]));
+    square["dPath"] = json!("M0 5L240 5L240 245L0 245L0 5Z");
+    let mut circle = tb(json!({"tabSize": 0.2, "tabMode": "TabNum", "tabNum": 2}), json!([{"id": "b", "x": 220.0, "y": 172.0}, {"id": "c", "x": 220.0, "y": 178.0}]));
+    circle["dPath"] = json!("M217 175C217 173.343146 218.343146 172 220 172C221.656854 172 223 173.343146 223 175C223 176.656854 221.656854 178 220 178C218.343146 178 217 176.656854 217 175Z");
+    let t = [1.0, 0.0, 0.0, 1.0, 28.6, 33.4];
+    let displays = vec![disp("sq", "PATH", "#14a046", t, square), disp("ci", "PATH", "#14a046", t, circle), disp("no", "PATH", "#14a046", t, json!({"dPath": "M0 0L10 0"}))];
+    let mode = json!({"bindings": [{"baseProfileId": "p:cut", "displayIds": ["sq", "ci", "no"], "patchIds": []}]});
+    let r = read(project(displays, json!({}), mode, vec![]), &lib()).unwrap();
+    let square = r.doc.s.items.iter().find(|i| i.shape.metrics().bbox[2] > 200.0).unwrap();
+    assert_eq!(square.tabs, Some(Tabs { size: 0.2, place: TabPlace::Distance { distance: 20.0 } }));
+    let circle = r.doc.s.items.iter().find(|i| (i.shape.metrics().bbox[2] - 6.0).abs() < 0.01).unwrap();
+    assert_eq!(circle.tabs, Some(Tabs { size: 0.2, place: TabPlace::Count { count: 2 } }));
+    // Scriber puts them where xTool did (moved by the transform).
+    let p = circle.tabs.unwrap().points(circle.shape.contours());
+    assert!(near([p[0][0], p[0][1], p[1][0], p[1][1]], [248.6, 205.4, 248.6, 211.4], 1e-3), "{p:?}");
+    assert_eq!(square.tabs.unwrap().points(square.shape.contours()).len(), 47);
+    assert!(r.doc.s.items.iter().filter(|i| i.tabs.is_none()).count() == 1);
+
+    // Out again: the rule and the points.
+    let xs = crate::export::xs(&r.doc.s, &lib(), "tabs", true).unwrap();
+    let back = read(xs.bytes, &lib()).unwrap();
+    let mut got: Vec<_> = back.doc.s.items.iter().filter_map(|i| i.tabs).map(|t| t.place).collect();
+    got.sort_by_key(|p| matches!(p, TabPlace::Count { .. }));
+    assert_eq!(got, vec![TabPlace::Distance { distance: 20.0 }, TabPlace::Count { count: 2 }]);
+}

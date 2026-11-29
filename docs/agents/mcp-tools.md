@@ -892,7 +892,7 @@ Unsubscribe from a library source: its machines and materials leave the library 
 
 ## update_item
 
-Change an item's name, layer (or op: moves it to the first layer with that op), note, geometry, rotation (degrees, about its own centre) or (text only) font. The old fill: true is still accepted and means op engrave.
+Change an item's name, layer (or op: moves it to the first layer with that op), note, tabs (paths; null removes them), geometry, rotation (degrees, about its own centre) or (text only) font. The old fill: true is still accepted and means op engrave.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -905,6 +905,7 @@ Change an item's name, layer (or op: moves it to the first layer with that op), 
 | `shape` | [ShapeInput](#type-shapeinput) |  | Replace the geometry. |
 | `font` | string |  | Text only: change the font family (see list_fonts), keeping everything else. |
 | `rotation` | number |  | Turn the item to this angle in degrees (clockwise positive) about the centre of its own box. get_document reports each item's rotation; a new shape starts at 0 (text and images: their rotation). |
+| `tabs` | [Tabs](#type-tabs) |  | Paths only: the item's tabs (as in add_items); null removes them. |
 | `verbose` | boolean |  | Reply with each item's full geometry. Default false: id, name, layer, op, kind, bbox, rotation and (paths) contour and vertex counts; get_document with ids gives the geometry later. |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |
 
@@ -1076,6 +1077,7 @@ One of: `diode` \| `co2` \| `fiber` \| `infrared`
 | `fill` | boolean |  | Deprecated, kept for old clients: true means op engrave. |
 | `name` | string |  |  |
 | `note` | string |  |  |
+| `tabs` | [Tabs](#type-tabs) |  | Paths only: leave short pieces uncut so the part stays in the sheet, e.g. {"size": 0.2, "mode": "distance", "distance": 20} (a tab every 20 mm) or {"size": 0.2, "mode": "count", "count": 2}. |
 
 ### ObjectPick {#type-objectpick}
 
@@ -1310,6 +1312,15 @@ A piece of geometry a constraint points at: always in a path item (`contour` def
 ### Status {#type-status}
 
 One of: `open` \| `resolved`
+
+### Tabs {#type-tabs}
+
+How the tabs are spread along each contour.
+
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `size` | number | yes | Length of each tab (the piece left uncut) in mm. |
 
 ### Track {#type-track}
 
