@@ -69,8 +69,13 @@ pub fn install(ctx: &egui::Context) {
 /// A flat icon button; `on` draws it on the selection surface (a toggle).
 pub fn button(ui: &mut Ui, icon: &str, on: bool, tip: &str) -> egui::Response {
     let (fill, fg, line) = crate::gui::theme::get().on_surface();
-    let text = if on { RichText::new(icon).size(15.0).color(fg) } else { RichText::new(icon).size(15.0) };
-    ui.add(egui::Button::new(text).frame(on).fill(fill).stroke(egui::Stroke::new(1.0, line)).min_size(egui::vec2(22.0, 22.0))).on_hover_text(tip)
+    let button = if on {
+        // `fill` and `stroke` turn the frame on, so only an "on" button gets them.
+        egui::Button::new(RichText::new(icon).size(15.0).color(fg)).fill(fill).stroke(egui::Stroke::new(1.0, line))
+    } else {
+        egui::Button::new(RichText::new(icon).size(15.0)).frame(false)
+    };
+    ui.add(button.min_size(egui::vec2(22.0, 22.0))).on_hover_text(tip)
 }
 
 /// An ✕ for deleting, as in the library dialog: quiet, red only under the pointer.
