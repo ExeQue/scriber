@@ -151,7 +151,7 @@ To follow a review:
   repeating (`tiling: "mirror"` mirrors every other copy, no seams); engraving and scores darken it.
   `side` is a photo of a cut edge for the walls (top face at the top, height = thickness, repeating
   every `side_length` mm). `export_3d_png`/`export_3d_gif` `textures: false` leave
-  them out.
+  them out; `edges: false` hides outline edges, `background: [255, 255, 255]` gives a white background.
 - How the preview looks: `save_material` `burn_colour` is the colour a full burn leaves (dark brown
   on kraft, silver on black metal card; `[]` = a darker shade of the sheet). A setting's
   `preview_opacity` (0-1, `set_material_setting`) says how dark it burns; without it the preview

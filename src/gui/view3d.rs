@@ -58,6 +58,8 @@ pub(super) struct View3d {
     pub textures: bool,
     /// Draw the parts' outline edges.
     pub edges: bool,
+    /// A white background (and the pictures saved from the view) instead of the theme's.
+    pub white: bool,
     /// Show interference (parts that cut into each other) in red.
     pub clashes: bool,
     /// Exploded view (0 = as assembled), and a section (axis, at mm, keep above).
@@ -109,6 +111,7 @@ enum ViewToggle {
     Floor,
     Textures,
     Edges,
+    White,
     Labels,
     Explode,
     Clashes,
@@ -238,6 +241,7 @@ impl View3d {
             floor: true,
             textures: true,
             edges: true,
+            white: false,
             clashes: false,
             explode: 0.0,
             explode_anim: None,
@@ -620,9 +624,14 @@ impl App {
             ((h as f32) * density).round().max(1.0) as usize,
         );
         let theme = super::theme::get();
+        let (background, grid) = if v.white {
+            ([255, 255, 255], [222, 222, 218])
+        } else {
+            (rgb(theme.canvas), rgb(theme.canvas.lerp_to_gamma(theme.text, 0.15)))
+        };
         let look = Look {
-            background: rgb(theme.canvas),
-            grid: rgb(theme.canvas.lerp_to_gamma(theme.text, 0.15)),
+            background,
+            grid,
             accent: rgb(theme.selected),
             labels: v.labels,
             shaded: v.shaded,
@@ -645,7 +654,7 @@ impl App {
             cam_key,
             [pw, ph, ss],
             v.selected.clone(),
-            format!("{} {} {} {} {}", v.shown_key, v.shaded, v.floor, v.textures, v.edges),
+            format!("{} {} {} {} {} {}", v.shown_key, v.shaded, v.floor, v.textures, v.edges, v.white),
         );
         if v.drawn.as_ref() != Some(&key) || v.texture.is_none() {
             let frame = render(&v.shown, &v.cam, pw, ph, ss, &v.selected, &look);
@@ -798,6 +807,7 @@ impl App {
                     (v.floor, "Floor", ViewToggle::Floor),
                     (v.textures, "Textures", ViewToggle::Textures),
                     (v.edges, "Edges", ViewToggle::Edges),
+                    (v.white, "White background", ViewToggle::White),
                     (v.labels, "Labels", ViewToggle::Labels),
                     (v.explode > 0.0, "Explode", ViewToggle::Explode),
                     (v.clashes, "Interference", ViewToggle::Clashes),
@@ -919,6 +929,7 @@ impl App {
                 ViewToggle::Floor => v.floor = !v.floor,
                 ViewToggle::Textures => v.textures = !v.textures,
                 ViewToggle::Edges => v.edges = !v.edges,
+                ViewToggle::White => v.white = !v.white,
                 ViewToggle::Labels => v.labels = !v.labels,
                 ViewToggle::Explode => {
                     let to = if v.explode > 0.0 { 0.0 } else { 0.6 };

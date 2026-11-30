@@ -74,6 +74,31 @@ impl App {
                         v.textures = !v.textures;
                     }
                 });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let edges = self.three_d.as_ref().is_some_and(|v| v.edges);
+                    if self.small(
+                        ui,
+                        edges,
+                        Icon::Glyph(crate::gui::lucide::SQUARE),
+                        "Edges",
+                        "Draw the parts' outline edges (a selected part keeps them)",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.edges = !v.edges;
+                    }
+                    let white = self.three_d.as_ref().is_some_and(|v| v.white);
+                    if self.small(
+                        ui,
+                        white,
+                        Icon::Glyph(crate::gui::lucide::RECTANGLE_HORIZONTAL),
+                        "White",
+                        "A white background behind the parts, also in the pictures and GIFs saved from the view",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.white = !v.white;
+                    }
+                });
             });
         });
         panel(ui, "Look from", |ui| {

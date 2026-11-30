@@ -1334,6 +1334,8 @@ pub struct Shot {
     pub textures: bool,
     /// Draw the parts' outline edges.
     pub edges: bool,
+    /// The background colour; none = light grey.
+    pub background: Option<[u8; 3]>,
     /// Parts drawn see-through for this picture only (the parts' own opacity otherwise).
     pub ghost: Vec<u64>,
     /// How solid the ghosted parts are, 0.05 to 1.
@@ -1357,6 +1359,7 @@ impl Default for Shot {
             floor: true,
             textures: true,
             edges: true,
+            background: None,
             ghost: Vec::new(),
             ghost_opacity: 0.25,
         }
@@ -1418,6 +1421,7 @@ impl Shot {
             floor: self.floor,
             textures: self.textures,
             edges: self.edges,
+            background: self.background.unwrap_or(Look::default().background),
             ..Look::default()
         }
     }

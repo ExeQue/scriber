@@ -187,8 +187,9 @@ or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels pi
 - **Textures** (3D tab, **View**, or right-click empty space) shows or hides the materials'
   textures: a picture of the surface and its grain, set per material in
   [Machines & materials](./machines-and-materials#materials).
-- **Edges** (right-click empty space) shows or hides the parts' outline edges; a selected part
-  keeps them.
+- **Edges** (3D tab, **View**, or right-click empty space) shows or hides the parts' outline
+  edges; a selected part keeps them. **White** puts a white background behind the parts, also in pictures and GIFs saved
+  from the view.
 - **Opacity** in a part's panel makes it see-through (0.05 to 1): fade the parts already in place
   and leave the new one solid, step by step. See-through parts cast no shadow.
 - **Explode** glides the parts apart and back together; set how far under **Show** in the panel.
