@@ -64,6 +64,11 @@ pub struct Layer {
     /// Items on a locked layer cannot be selected or edited.
     #[serde(default)]
     pub locked: bool,
+    /// Back side: in 3D its engraving and scored lines are on the bottom face of the parts they
+    /// belong to. Drawn as the laser engraves it with each part turned over left to right and put
+    /// back in its hole in the sheet (the sheet as a jig), so the layer is that second job as it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub back: bool,
 }
 
 fn yes() -> bool {
@@ -72,7 +77,7 @@ fn yes() -> bool {
 
 impl Layer {
     pub fn new(id: u64, name: &str, op: Op) -> Self {
-        Self { id, name: name.into(), op, color: None, settings: Overrides::default(), line_interval: None, profile: None, image_mode: None, visible: true, locked: false }
+        Self { id, name: name.into(), op, color: None, settings: Overrides::default(), line_interval: None, profile: None, image_mode: None, visible: true, locked: false, back: false }
     }
 
     pub fn rgb(&self) -> [u8; 3] {
@@ -151,6 +156,11 @@ impl State {
     /// Whether the laser engraves an area: Engrave on a shape that has one (closed path, text, image).
     pub fn engraves_area(&self, item: &Item) -> bool {
         self.op(item) == Op::Engrave && item.shape.has_area()
+    }
+
+    /// Whether the item's layer is a back-side layer (see `Layer::back`).
+    pub fn on_back(&self, item: &Item) -> bool {
+        self.layer(item.layer).is_some_and(|l| l.back)
     }
 
     /// Whether the item's layer is shown (and so drawn, lasered and exported).

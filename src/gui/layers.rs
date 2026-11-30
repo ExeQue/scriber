@@ -171,6 +171,9 @@ fn layer_row(ui: &mut egui::Ui, layer: &mut Layer, preset: Option<Setting>, prof
         }
         changed |= ui.add(egui::TextEdit::singleline(&mut layer.name).desired_width(96.0)).changed();
         changed |= show_lock(ui, layer);
+        if matches!(layer.op, Op::Engrave | Op::Score) {
+            changed |= ui.toggle_value(&mut layer.back, "Back").on_hover_text("Back side, for double-sided parts: in 3D its engraving and scored lines are on the bottom face of their parts. Draw it as the laser engraves it with each part turned over left to right and put back in its hole in the sheet (the sheet as a jig).").changed();
+        }
         egui::ComboBox::from_id_salt("op").width(90.0).selected_text(op_label(layer.op)).show_ui(ui, |ui| {
             for op in Op::ALL {
                 changed |= ui.selectable_value(&mut layer.op, op, op_label(op)).on_hover_text(op_help(op)).changed();

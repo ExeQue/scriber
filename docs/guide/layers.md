@@ -28,6 +28,8 @@ On the right, above the properties. Per layer:
 - colour (only on screen; by default the operation's colour), name and operation;
 - **show** and **lock** toggles. A hidden layer is not drawn, lasered, checked or exported. Shapes
   on a locked layer are drawn but cannot be selected or changed;
+- **Back** (engrave and score layers): a back-side layer, for parts engraved on both sides (see
+  [Double-sided parts](./3d-assembly#double-sided-parts));
 - move up and down, delete (only when the layer is empty and not the last one);
 - a fold-out with the layer's own laser settings (below).
 

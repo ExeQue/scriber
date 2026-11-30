@@ -651,7 +651,7 @@ List the font families installed on this computer, for a text's font. sans-serif
 
 ## list_layers
 
-List the layers in order: id, name, op, colour, own settings (power/speed/passes that override the material library), lines_per_cm (the layer's own engrave line spacing; line_interval is the same in mm), image_mode (the layer's own; image_mode_used on engrave layers: the one its images get, the machine's default when it has none; null when the machine has no modes), visible, locked, number of items, whether it is current, and laser_setting: the power/speed/passes the laser uses (library preset for the op with the layer's own numbers on top; null when neither gives them).
+List the layers in order: id, name, op, colour, own settings (power/speed/passes that override the material library), lines_per_cm (the layer's own engrave line spacing; line_interval is the same in mm), image_mode (the layer's own; image_mode_used on engrave layers: the one its images get, the machine's default when it has none; null when the machine has no modes), visible, locked, back (engraves the parts' bottom face in 3D; missing = false), number of items, whether it is current, and laser_setting: the power/speed/passes the laser uses (library preset for the op with the layer's own numbers on top; null when neither gives them).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -1068,7 +1068,7 @@ Change an item's name, layer (or op: moves it to the first layer with that op), 
 
 ## update_layer
 
-Change a layer: name, op (changes what the laser does with all its items), color, settings (the layer's own power/speed/passes; missing = material library), lines_per_cm (engrave line spacing, lines per cm = 10 / mm; null = material library), profile, image_mode (how images on an engrave layer are engraved: greyscale or a dither, an id from the machine's image_modes in list_machines; "" = the machine's default), visible, locked, order (position) and current. One undo step.
+Change a layer: name, op (changes what the laser does with all its items), color, settings (the layer's own power/speed/passes; missing = material library), lines_per_cm (engrave line spacing, lines per cm = 10 / mm; null = material library), profile, image_mode (how images on an engrave layer are engraved: greyscale or a dither, an id from the machine's image_modes in list_machines; "" = the machine's default), visible, locked, back (double-sided engraving: in 3D its engraving and scores go on the bottom face of their parts; draw it as the laser engraves it with each part turned over left to right in its hole in the sheet, the sheet as a jig), order (position) and current. One undo step.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -1082,6 +1082,7 @@ Change a layer: name, op (changes what the laser does with all its items), color
 | `image_mode` | string |  | Engrave layers: how its images are engraved, the id of one of the machine's image modes (list_machines image_modes, e.g. "bayer"); "" = the machine's default. |
 | `visible` | boolean |  | Hidden layers are not drawn, lasered or exported. |
 | `locked` | boolean |  | Items on a locked layer cannot be selected or edited. |
+| `back` | boolean |  | Back side: in 3D its engraving and scored lines go on the bottom face of their parts. Draw it as the laser engraves it with each part turned over left to right and put back in its hole in the sheet (the sheet as a jig): the layer is that second job as it is. |
 | `order` | integer |  | New position in the list (0 = first). |
 | `current` | boolean |  | Make it the current layer (where shapes drawn in the GUI go). |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |

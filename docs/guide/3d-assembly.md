@@ -27,6 +27,25 @@ On wood and on plywood & MDF (the material's category), the laser chars the wall
 so the 3D view draws a part's edges in the material's burn colour (else a dark shade of its colour),
 as they come out of the machine. Other materials, such as acrylic, keep plain edges.
 
+### Double-sided parts
+
+A part can be engraved on both sides. The sheet it is cut from is the jig for the second side: cut
+and engrave the front, turn each part over left to right, put it back in its hole and engrave the
+back.
+
+1. Add an engrave (or score) layer for the back and turn on **Back** in the Layers panel.
+2. Draw the back on it over the part's own place on the sheet, as the laser engraves it with the
+   part turned over in its hole. The layer is that second job as it is: nothing is mirrored when it
+   is exported.
+3. Include its shapes in the part, as the front's engraving.
+
+In 3D the back-side shapes are on the part's bottom face, mirrored onto it, so they read the right way
+when you look at the back. To fit its hole once turned over, a part must be the same on both sides of
+its upright middle line.
+
+Run the jobs separately: hide the back layer for the first job, and the cut and front layers for the
+second.
+
 **Bought parts** such as a dowel are drawn as helpers: a Ø8 mm circle on the No output layer (or a
 hidden layer), made a part with its own thickness set to the dowel's length (140 mm, say). It is never
 lasered, but it shows in 3D, and an **Insert** mate puts it through its holes.

@@ -193,6 +193,16 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   red), `explode: 0.5`, `section: {axis: "x", at: 50}` (cut open to see inside, e.g. a tab in its slot; the picture
   is framed on what is left, so `{axis: "z", at: 80}` is a close-up of the bottom 80 mm). Wood and
   plywood/MDF parts show charred cut walls, as they come off the laser.
+- **Double-sided parts** (engraving on both faces, e.g. a leg or a fin seen from both sides): the
+  sheet the parts are cut from is the jig for the back. The person cuts and engraves the front,
+  turns each part over left to right, puts it back in its hole and engraves the back. Put the back
+  on its own engrave/score layer with `back: true` (`update_layer`), drawn over the part's own place
+  on the sheet as the laser engraves it on the part turned over: the layer is that second job as it
+  is, never mirrored for export. Include those items in the part (`add_part`/`update_part`); 3D puts
+  them on the bottom face, mirrored, so they read right on the back. A part must be symmetric about
+  its upright middle line to fit its hole turned over: check the outline, and say so if it is not.
+  The jobs run separately: hide the back layer for the first job, and the cut and front layers for
+  the second.
 - **Bought parts** (a dowel, a rod): draw the cross-section on a no_output or hidden layer (a Ø8 circle) and
   `add_part` it with `thickness` = its length; it is never lasered but shows in 3D and takes mates.
 - **Instruction pictures**: `export_3d_png` with `shaded: true` (sun, shadows, floor), `floor: false`,
