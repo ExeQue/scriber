@@ -64,7 +64,7 @@ every change applies at once and is kept for next time, and **Close** (or Esc) c
 | **Appearance** | The theme, with a swatch for each, whether Omarchy was found, **Save current as theme…**, **Open themes folder** and **Reload**; **Screen size**, which calibrates [1:1 zoom](#zoom) |
 | **Drawing aids** | GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK and INFER as they start (the status bar still turns them on and off), POLAR's angle step and extra angles, guide lines and measure on hover |
 | **Files** | Reopen the files that were open when Scriber closed (on by default); the recent files list, and **Clear the list** |
-| **Library** | Sync the library sources at start (on by default; each source at most once a day), and **Open Machines & materials…** |
+| **Library** | Sync the library sources at start (on by default; each source at most once a day), and **Open Machines & materials…**; **Updates**: look for a new version of Scriber at start (on by default) |
 | **AI agents** | Whether the MCP server runs and on which port, **Connect AI agents…**, and Show the command line |
 
 ## Zoom

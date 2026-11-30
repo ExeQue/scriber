@@ -84,6 +84,10 @@ impl App {
             ui.checkbox(&mut self.auto_sync, "Sync the library sources when Scriber starts");
             ui.label(RichText::new("Each source is checked at most once a day; Sources in Machines & materials syncs by hand.").weak().small());
         });
+        section(ui, "Updates", "New versions of Scriber.", |ui| {
+            ui.checkbox(&mut self.check_updates, "Look for a new version when Scriber starts");
+            ui.label(RichText::new(format!("This is Scriber {}. The check asks GitHub for the latest release; nothing is downloaded or installed.", env!("CARGO_PKG_VERSION"))).weak().small());
+        });
         let mut open = false;
         section(ui, "Machines & materials", "Your laser cutters, materials and their settings.", |ui| {
             open = ui.button("Open Machines & materials…").clicked();

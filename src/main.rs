@@ -4,6 +4,7 @@ mod gui;
 mod library;
 mod mcp;
 mod model;
+mod update;
 
 use std::path::PathBuf;
 

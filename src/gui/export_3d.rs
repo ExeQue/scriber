@@ -293,7 +293,7 @@ impl App {
 
 /// Open `path` with the system's program for it, or (`folder`) show it in the file manager
 /// (selected where the file manager can do that).
-fn opener(path: &Path, folder: bool) -> std::io::Result<()> {
+pub(super) fn opener(path: &Path, folder: bool) -> std::io::Result<()> {
     use std::process::Command;
     let mut c = match (cfg!(windows), cfg!(target_os = "macos"), folder) {
         (true, _, true) => {

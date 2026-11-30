@@ -15,6 +15,7 @@ mod fonts;
 mod file_dialog;
 mod geometry_cache;
 mod export_3d;
+mod update_notice;
 mod glyphs;
 mod grip_menu;
 mod grips;
@@ -253,6 +254,11 @@ struct App {
     /// Reopen the files open at exit, and sync the library sources, at start (Settings).
     reopen_files: bool,
     auto_sync: bool,
+    /// Look for a newer release at start (Settings).
+    check_updates: bool,
+    /// The update check running at start, and a newer release once it is found.
+    update_check: Option<std::sync::mpsc::Receiver<Option<crate::update::Release>>>,
+    new_release: Option<crate::update::Release>,
     /// The open Settings dialog and its page.
     settings: Option<settings_window::Section>,
     /// The screen's physical pixels per mm for 1:1 zoom (Settings → Appearance); None = 96 DPI.
@@ -292,6 +298,9 @@ pub fn run(file: Option<PathBuf>) -> anyhow::Result<()> {
             let mut app = App::new(ws, mcp);
             if saved.auto_sync {
                 app.library_sync = Some(library_window::auto_sync(&cc.egui_ctx));
+            }
+            if saved.check_updates {
+                app.update_check = Some(update_notice::start(&cc.egui_ctx));
             }
             if file.is_none() && saved.reopen_files {
                 app.restore_session(&saved.open_files);
@@ -404,6 +413,9 @@ impl App {
             theme: theme::State::default(),
             reopen_files: true,
             auto_sync: true,
+            check_updates: true,
+            update_check: None,
+            new_release: None,
             settings: None,
             screen_px_per_mm: None,
             ppp: 1.0,
@@ -836,7 +848,7 @@ impl eframe::App for App {
 
 
         let (svg, dxf) = (self.svg_dialog.is_some(), self.dxf_dialog.is_some());
-        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("gif", self.gif.open), ("png", self.png.open), ("exported", self.exported.is_some()), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
+        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("gif", self.gif.open), ("png", self.png.open), ("exported", self.exported.is_some()), ("update", self.new_release.is_some()), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
         if self.show_layers {
             self.layers_dialog(&ctx);
         }
@@ -849,6 +861,7 @@ impl eframe::App for App {
         self.check_window(&ctx);
         self.export_3d_windows(&ctx);
         self.exported_window(&ctx);
+        self.update_notice(&ctx);
         if self.show_shortcuts {
             self.shortcuts_window(&ctx);
         }

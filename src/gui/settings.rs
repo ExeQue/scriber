@@ -32,6 +32,8 @@ pub struct Settings {
     pub reopen_files: bool,
     /// Sync the library sources at start (each at most once a day).
     pub auto_sync: bool,
+    /// Look for a newer Scriber release at start.
+    pub check_updates: bool,
     /// Import DXF: the op last picked per DXF layer name (null = skipped).
     dxf_ops: std::collections::BTreeMap<String, Option<crate::model::Op>>,
     /// Physical pixels per mm of the screen, for 1:1 zoom; null = not calibrated (96 DPI).
@@ -61,6 +63,7 @@ impl Default for Settings {
             open_files: Vec::new(),
             reopen_files: true,
             auto_sync: true,
+            check_updates: true,
             dxf_ops: Default::default(),
             screen_px_per_mm: None,
         }
@@ -112,6 +115,7 @@ impl App {
             open_files: self.ws.docs().iter().filter_map(|(_, d)| d.lock().path.clone()).collect(),
             reopen_files: self.reopen_files,
             auto_sync: self.auto_sync,
+            check_updates: self.check_updates,
             dxf_ops: self.dxf_ops.clone(),
             screen_px_per_mm: self.screen_px_per_mm,
         }
@@ -128,6 +132,7 @@ impl App {
         self.ws.set_recent(s.recent.clone());
         self.dxf_ops = s.dxf_ops.clone();
         (self.reopen_files, self.auto_sync, self.screen_px_per_mm) = (s.reopen_files, s.auto_sync, s.screen_px_per_mm);
+        self.check_updates = s.check_updates;
         self.saved_settings = s;
     }
 

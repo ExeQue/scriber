@@ -34,7 +34,9 @@ This downloads the latest release, checks its checksum, installs it in
 `%LOCALAPPDATA%\Programs\Scriber`, adds that folder to your user `PATH` and makes a Start Menu
 shortcut. Open a new terminal afterwards to use `scriber` there.
 
-To **update**, run the same command again. Close Scriber first, or restart it afterwards.
+To **update**, run the same command again. Close Scriber first, or restart it afterwards. When a
+new version is out, Scriber says so at start with a link to it (it asks GitHub for the latest
+release, nothing more; Settings → Library → Updates turns it off).
 
 The scripts are in the repository's [`install/`](https://github.com/ExeQue/scriber/tree/main/install)
 folder if you want to read them before you run them.
