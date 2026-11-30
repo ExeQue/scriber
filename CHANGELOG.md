@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
 ### Added
 
 - 3D assembly: make parts from the drawing, join them with mates, check them for interference and
@@ -98,7 +100,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MCP server for AI agents, review comments, and installing Scriber's skill for agents.
 - Install scripts for Linux, macOS and Windows.
 
-[Unreleased]: https://github.com/ExeQue/scriber/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/ExeQue/scriber/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ExeQue/scriber/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/ExeQue/scriber/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/ExeQue/scriber/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/ExeQue/scriber/compare/v0.3.0...v0.4.0
