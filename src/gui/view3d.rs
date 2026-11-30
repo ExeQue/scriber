@@ -625,7 +625,8 @@ impl App {
         );
         let theme = super::theme::get();
         let (background, grid) = if v.white {
-            ([255, 255, 255], [222, 222, 218])
+            // A soft white: pure white glares next to the parts.
+            ([242, 241, 237], [222, 221, 216])
         } else {
             (rgb(theme.canvas), rgb(theme.canvas.lerp_to_gamma(theme.text, 0.15)))
         };
