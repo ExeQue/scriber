@@ -195,14 +195,17 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   plywood/MDF parts show charred cut walls, as they come off the laser.
 - **Double-sided parts** (engraving on both faces, e.g. a leg or a fin seen from both sides): the
   sheet the parts are cut from is the jig for the back. The person cuts and engraves the front,
-  turns each part over left to right, puts it back in its hole and engraves the back. Put the back
-  on its own engrave/score layer with `back: true` (`update_layer`), drawn over the part's own place
-  on the sheet as the laser engraves it on the part turned over: the layer is that second job as it
-  is, never mirrored for export. Include those items in the part (`add_part`/`update_part`); 3D puts
-  them on the bottom face, mirrored, so they read right on the back. A part must be symmetric about
-  its upright middle line to fit its hole turned over: check the outline, and say so if it is not.
-  The jobs run separately: hide the back layer for the first job, and the cut and front layers for
-  the second.
+  turns the parts over left to right, puts them back in their holes and engraves the back. Put the
+  back on its own engrave/score layers (several are fine) with `back` in `update_layer`: `part`
+  (each part turned over in its own hole: draw its back over the part's own place; the part must be
+  symmetric about its upright middle line, check and say so if not) or `sheet` (the whole sheet
+  turned over: draw it where the part lies on the turned sheet, its place mirrored about x =
+  width / 2; any shape fits). All back layers turn the same way. Draw as the laser engraves it on
+  the turned parts: the layer is that job as it is, never mirrored for export. Include the items in
+  the parts (`add_part`/`update_part`); 3D puts them on the bottom faces so they read right on the
+  back. `back_side_job` opens the second job as a new document: the back layers on top and the
+  front cut lines as a no_output guide layer (mirrored for `sheet`); its file is meant as
+  `<name>-back.scrbr`. For the first job the back layers are hidden.
 - **Bought parts** (a dowel, a rod): draw the cross-section on a no_output or hidden layer (a Ø8 circle) and
   `add_part` it with `thickness` = its length; it is never lasered but shows in 3D and takes mates.
 - **Instruction pictures**: `export_3d_png` with `shaded: true` (sun, shadows, floor), `floor: false`,
@@ -210,8 +213,8 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   `update_part`.
 - **Turntable**: `export_3d_gif` (path required) renders an animated GIF of the assembly turning
   round, with every `export_3d_png` option for the first frame (`view`/`yaw`/`pitch`, `shaded`,
-  `explode`, `section`, …) plus `fps` (1 to 50; exact only for 50, 25, 20, 10, 5, 4, 2, 1; leave it
-  out with `seconds` to get a rate suggested for the length, turn and size),
+  `explode`, `section`, …) plus `fps` (1 to 50; exact only for 100 / n: 50, 33.3, 25, 20, …; leave it
+  out with `seconds` to get the highest exact rate the length and size allow),
   `frames` or `seconds`, `degrees` (360 default, negative = the other way), `explode_cycle` (out and
   back once per loop) and `once`. Default 640 × 480; a tall model reads better in a portrait size.
 - `export_stl` writes the assembly (or `parts`) as binary STL in mm.

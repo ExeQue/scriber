@@ -6,7 +6,7 @@ use super::App;
 use super::lucide;
 use super::labels::{op_help, op_label, rgb};
 use crate::library::{self, ImageMode, Setting};
-use crate::model::layer::op_operation;
+use crate::model::layer::{Back, op_operation};
 use crate::model::{Layer, Op, Overrides, State};
 use eframe::egui::{self, RichText, emath::Numeric};
 use std::ops::RangeInclusive;
@@ -172,7 +172,20 @@ fn layer_row(ui: &mut egui::Ui, layer: &mut Layer, preset: Option<Setting>, prof
         changed |= ui.add(egui::TextEdit::singleline(&mut layer.name).desired_width(96.0)).changed();
         changed |= show_lock(ui, layer);
         if matches!(layer.op, Op::Engrave | Op::Score) {
-            changed |= ui.toggle_value(&mut layer.back, "Back").on_hover_text("Back side, for double-sided parts: in 3D its engraving and scored lines are on the bottom face of their parts. Draw it as the laser engraves it with each part turned over left to right and put back in its hole in the sheet (the sheet as a jig).").changed();
+            let label = |b: Back| match b {
+                Back::Front => "Front",
+                Back::Part => "Back: parts turned",
+                Back::Sheet => "Back: sheet turned",
+            };
+            egui::ComboBox::from_id_salt("back").width(118.0).selected_text(label(layer.back)).show_ui(ui, |ui| {
+                for (b, tip) in [
+                    (Back::Front, "The top face: the side lasered first"),
+                    (Back::Part, "The bottom face, for double-sided parts: each part turned over left to right and put back in its hole in the sheet. Draw it over the part's own place, as the laser engraves it. The part must be symmetric to fit its hole."),
+                    (Back::Sheet, "The bottom face, for double-sided parts: the whole sheet turned over left to right with the parts in it. Draw it where the part lies on the turned sheet (mirrored about the sheet's middle), as the laser engraves it. Any shape fits."),
+                ] {
+                    changed |= ui.selectable_value(&mut layer.back, b, label(b)).on_hover_text(tip).changed();
+                }
+            });
         }
         egui::ComboBox::from_id_salt("op").width(90.0).selected_text(op_label(layer.op)).show_ui(ui, |ui| {
             for op in Op::ALL {

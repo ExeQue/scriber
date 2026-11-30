@@ -2,7 +2,7 @@
 
 use super::{Server, ToolResult, fail, ok};
 use crate::library;
-use crate::model::layer::op_operation;
+use crate::model::layer::{Back, op_operation};
 use crate::model::{Document, Op, Overrides};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::schemars::{self, JsonSchema};
@@ -43,10 +43,10 @@ pub struct UpdateLayer {
     pub visible: Option<bool>,
     /// Items on a locked layer cannot be selected or edited.
     pub locked: Option<bool>,
-    /// Back side: in 3D its engraving and scored lines go on the bottom face of their parts. Draw it
-    /// as the laser engraves it with each part turned over left to right and put back in its hole in
-    /// the sheet (the sheet as a jig): the layer is that second job as it is.
-    pub back: Option<bool>,
+    /// Which side of the parts it marks: front (default), part (the bottom face, each part turned
+    /// over left to right in its hole in the sheet) or sheet (the bottom face, the whole sheet turned
+    /// over left to right). The layer is that second job as the laser engraves it.
+    pub back: Option<Back>,
     /// New position in the list (0 = first).
     pub order: Option<usize>,
     /// Make it the current layer (where shapes drawn in the GUI go).
@@ -105,7 +105,7 @@ fn unknown_image_mode(s: &crate::model::State, id: &str) -> Option<String> {
 
 #[tool_router(router = layers_router, vis = "pub(super)")]
 impl Server {
-    #[tool(description = "List the layers in order: id, name, op, colour, own settings (power/speed/passes that override the material library), lines_per_cm (the layer's own engrave line spacing; line_interval is the same in mm), image_mode (the layer's own; image_mode_used on engrave layers: the one its images get, the machine's default when it has none; null when the machine has no modes), visible, locked, back (engraves the parts' bottom face in 3D; missing = false), number of items, whether it is current, and laser_setting: the power/speed/passes the laser uses (library preset for the op with the layer's own numbers on top; null when neither gives them).")]
+    #[tool(description = "List the layers in order: id, name, op, colour, own settings (power/speed/passes that override the material library), lines_per_cm (the layer's own engrave line spacing; line_interval is the same in mm), image_mode (the layer's own; image_mode_used on engrave layers: the one its images get, the machine's default when it has none; null when the machine has no modes), visible, locked, back (part or sheet: marks the parts' bottom face in 3D; missing = front), number of items, whether it is current, and laser_setting: the power/speed/passes the laser uses (library preset for the op with the layer's own numbers on top; null when neither gives them).")]
     fn list_layers(&self) -> ToolResult {
         ok(layers(&self.doc.lock()))
     }
@@ -122,7 +122,7 @@ impl Server {
         })
     }
 
-    #[tool(description = "Change a layer: name, op (changes what the laser does with all its items), color, settings (the layer's own power/speed/passes; missing = material library), lines_per_cm (engrave line spacing, lines per cm = 10 / mm; null = material library), profile, image_mode (how images on an engrave layer are engraved: greyscale or a dither, an id from the machine's image_modes in list_machines; \"\" = the machine's default), visible, locked, back (double-sided engraving: in 3D its engraving and scores go on the bottom face of their parts; draw it as the laser engraves it with each part turned over left to right in its hole in the sheet, the sheet as a jig), order (position) and current. One undo step.")]
+    #[tool(description = "Change a layer: name, op (changes what the laser does with all its items), color, settings (the layer's own power/speed/passes; missing = material library), lines_per_cm (engrave line spacing, lines per cm = 10 / mm; null = material library), profile, image_mode (how images on an engrave layer are engraved: greyscale or a dither, an id from the machine's image_modes in list_machines; \"\" = the machine's default), visible, locked, back (double-sided engraving: part or sheet puts its engraving and scores on the bottom face of their parts in 3D; draw it as the laser engraves it with the sheet as a jig, each part turned over left to right in its hole (part) or the whole sheet turned over left to right (sheet, mirrored about the sheet's middle); front = the top face), order (position) and current. One undo step.")]
     fn update_layer(&self, Parameters(p): Parameters<UpdateLayer>) -> ToolResult {
         if let Some(e) = p.settings.as_ref().and_then(|o| o.check().err()) {
             return fail(e);
@@ -239,9 +239,12 @@ mod tests {
         let list = text(server.update_layer(args(json!({"id": deep, "lines_per_cm": null}))));
         assert!(list[0].get("line_interval").is_none() && list[0].get("lines_per_cm").is_none(), "{list}");
         // A back-side layer says so; a plain one leaves the field out.
-        let list = text(server.update_layer(args(json!({"id": deep, "back": true}))));
-        assert_eq!(list[0]["back"], true);
-        let list = text(server.update_layer(args(json!({"id": deep, "back": false}))));
+        let list = text(server.update_layer(args(json!({"id": deep, "back": "sheet"}))));
+        assert_eq!(list[0]["back"], "sheet");
+        let job = server.back_side_job(args(json!({}))).unwrap();
+        assert_eq!(job.is_error, Some(false), "a back-side layer makes a back job");
+        let list = text(server.update_layer(args(json!({"id": deep, "back": "front"}))));
+        assert_eq!(server.back_side_job(args(json!({}))).unwrap().is_error, Some(true), "none without");
         assert!(list[0].get("back").is_none());
         // update_item moves an item by layer or by op.
         let moved: Parameters<UpdateItem> = args(json!({"id": a, "op": "cut"}));

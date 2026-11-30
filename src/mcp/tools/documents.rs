@@ -75,6 +75,13 @@ pub struct NewDocument {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct BackSideJob {
+    /// Make it the active tab. Default false.
+    #[serde(default)]
+    pub activate: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct SaveDocument {
     /// Path to the .scrbr file; missing = the document's own file.
     pub path: Option<String>,
@@ -227,6 +234,17 @@ impl Server {
     #[tool(description = "Start a new empty document in a new tab (material size in mm, default 300 × 200). Returns its document id. activate: true shows it to the person (default false).")]
     fn new_document(&self, Parameters(p): Parameters<NewDocument>) -> ToolResult {
         let id = self.ws.add(Document::new(p.width.unwrap_or(300.0), p.height.unwrap_or(200.0)), p.activate);
+        (self.repaint)();
+        ok(entry(id, &self.ws.get(id).unwrap(), self.ws.active_id()))
+    }
+
+    #[tool(description = "Make the back side's laser job for double-sided parts as a new document (tab): the back-side layers (back: part or sheet, see update_layer) as layers that laser the top, with their items as drawn, and the front's cut lines as a No output layer \"Front cuts (guide)\" to line the jig up with: in place when the parts are turned over in their holes, mirrored about the sheet's middle when the whole sheet is turned over. No front engraving or scores, no parts. It is unsaved, with its file meant as <name>-back.scrbr next to this one (save without path writes it). Refused without back-side layers, or when some turn the parts and some the sheet. Returns the new document like list_documents.")]
+    pub(super) fn back_side_job(&self, Parameters(p): Parameters<BackSideJob>) -> ToolResult {
+        let back = match self.doc.lock().back_side_document() {
+            Ok(d) => d,
+            Err(e) => return fail(e),
+        };
+        let id = self.ws.add(back, p.activate);
         (self.repaint)();
         ok(entry(id, &self.ws.get(id).unwrap(), self.ws.active_id()))
     }

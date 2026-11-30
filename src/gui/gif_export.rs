@@ -95,16 +95,16 @@ impl App {
                     ui.label("Frame rate");
                     ui.horizontal(|ui| {
                         if g.auto_fps {
-                            g.fps = suggested_fps(g.seconds, g.degrees, g.size);
+                            g.fps = (suggested_fps(g.seconds, g.size) * 10.0).floor() / 10.0;
                         }
                         let typed = ui
                             .add(egui::DragValue::new(&mut g.fps).range(1.0..=50.0).speed(0.2).max_decimals(1).suffix(" fps"))
-                            .on_hover_text("A GIF keeps frame times in hundredths of a second, so 50, 25, 20, 10, 5, 4, 2 and 1 fps play exactly; other rates are rounded to the nearest of those times.")
+                            .on_hover_text("A GIF keeps frame times in hundredths of a second, so 100 / n fps (50, 33.3, 25, 20, 16.7, …) play exactly; other rates are rounded to the nearest of those times.")
                             .changed();
                         if typed {
                             g.auto_fps = false;
                         }
-                        ui.checkbox(&mut g.auto_fps, "Auto").on_hover_text("Suggest a rate for the length, turn and size: about 2° a frame, at least 10 fps, fewer frames for a big GIF so it stays a few MB");
+                        ui.checkbox(&mut g.auto_fps, "Auto").on_hover_text("The highest frame rate the length and size allow (frames × width × height at most 200 million pixels), at a rate the GIF plays exactly");
                     });
                     ui.end_row();
                     ui.label("Length");

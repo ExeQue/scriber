@@ -17,6 +17,7 @@ pub use check::Report;
 pub use faces::FaceRef;
 pub use mates::{FaceOn, Mate, MateKind, describe};
 
+use super::layer::Back;
 use super::{Document, Item, Op, Point, Shape, State, geom};
 use crate::library::Library;
 use rmcp::schemars::{self, JsonSchema};
@@ -85,7 +86,7 @@ pub struct Solid {
 }
 
 /// See `State::solid_key`.
-pub type SolidKey = (u64, Vec<(Item, Op, bool, bool)>);
+pub type SolidKey = (u64, u64, Vec<(Item, Op, bool, Back)>);
 
 impl Solid {
     /// This local geometry turned and moved to where `part` is.
@@ -181,9 +182,10 @@ struct Split<'a> {
     body: Vec<&'a Item>,
     engrave: Vec<&'a Item>,
     score: Vec<&'a Item>,
-    /// Engraved and scored on the bottom face (items on a back-side layer).
-    back_engrave: Vec<&'a Item>,
-    back_score: Vec<&'a Item>,
+    /// Engraved and scored on the bottom face (items on a back-side layer), with how the part was
+    /// turned over for them.
+    back_engrave: Vec<(&'a Item, Back)>,
+    back_score: Vec<(&'a Item, Back)>,
 }
 
 fn split<'a>(s: &'a State, part: &Part) -> Split<'a> {
@@ -220,9 +222,11 @@ fn split<'a>(s: &'a State, part: &Part) -> Split<'a> {
     let (mut engrave, mut score, mut back_engrave, mut back_score) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for i in rest {
         let back = s.on_back(i);
-        match s.effective_op(i) {
-            Op::Engrave if !matches!(i.shape, Shape::Image { .. }) => if back { &mut back_engrave } else { &mut engrave }.push(i),
-            Op::Score | Op::Cut => if back { &mut back_score } else { &mut score }.push(i),
+        match (s.effective_op(i), back) {
+            (Op::Engrave, Back::Front) if !matches!(i.shape, Shape::Image { .. }) => engrave.push(i),
+            (Op::Engrave, _) if !matches!(i.shape, Shape::Image { .. }) => back_engrave.push((i, back)),
+            (Op::Score | Op::Cut, Back::Front) => score.push(i),
+            (Op::Score | Op::Cut, _) => back_score.push((i, back)),
             _ => {}
         }
     }
@@ -317,7 +321,8 @@ impl State {
             .filter_map(|id| self.items.iter().find(|i| i.id == *id))
             .map(|i| (i.clone(), self.effective_op(i), self.visible(i), self.on_back(i)))
             .collect();
-        (self.part_thickness(part, lib).to_bits(), items)
+        // The sheet's width: a back turned over with the whole sheet is mirrored about its middle.
+        (self.part_thickness(part, lib).to_bits(), self.width.to_bits(), items)
     }
 
     /// The part's geometry in its own frame (see the module comment); empty when its items enclose
@@ -363,15 +368,18 @@ impl State {
         // material: a hole cut through an engraved area stays open.
         let body: Vec<geom::Contour> = sp.body.iter().flat_map(|i| closed(i)).collect();
         let front = |i: &&Item| i.shape.laser_contours().into_owned();
-        // The back side is drawn as the laser engraves it with the part turned over left to right
-        // into its hole (the sheet as a jig): mirrored about the outline's middle, it lies on the
-        // bottom face.
+        // The back side is drawn as the laser engraves it with the sheet as a jig: the part turned
+        // over left to right in its hole, or the whole sheet turned over. Mirrored back about the
+        // part's or the sheet's upright middle line, it lies on the bottom face.
         let flip = geom::Transform { mirror_x: true, ..Default::default() };
-        let back = |i: &&Item| -> Vec<geom::Contour> {
-            i.shape.laser_contours().iter().map(|c| c.transformed(&flip, [bx + bw / 2.0, by])).collect()
+        let back = |(i, how): &(&Item, Back)| -> Vec<geom::Contour> {
+            let mid = if *how == Back::Sheet { self.width / 2.0 } else { bx + bw / 2.0 };
+            i.shape.laser_contours().iter().map(|c| c.transformed(&flip, [mid, by])).collect()
         };
-        for (items, at, contours) in [(&sp.engrave, t, &front as &dyn Fn(&&Item) -> Vec<geom::Contour>), (&sp.back_engrave, 0.0, &back)] {
-            let areas = items.iter().map(|i| contours(i).into_iter().filter(|c| c.closed).collect()).collect();
+        let front_engrave: Vec<Vec<geom::Contour>> = sp.engrave.iter().map(front).collect();
+        let back_engrave: Vec<Vec<geom::Contour>> = sp.back_engrave.iter().map(back).collect();
+        for (areas, at) in [(front_engrave, t), (back_engrave, 0.0)] {
+            let areas = areas.into_iter().map(|cs| cs.into_iter().filter(|c| c.closed).collect()).collect();
             if let Some((v, idx)) = geom::tessellate(&marks(areas, body.clone())) {
                 for tri in idx.chunks(3) {
                     let p = |k: usize| [v[tri[k] as usize][0] as f64, v[tri[k] as usize][1] as f64];
@@ -379,8 +387,9 @@ impl State {
                 }
             }
         }
-        for (items, at, contours) in [(&sp.score, t, &front as &dyn Fn(&&Item) -> Vec<geom::Contour>), (&sp.back_score, 0.0, &back)] {
-            for c in items.iter().flat_map(contours) {
+        let lines = [(sp.score.iter().flat_map(front).collect::<Vec<_>>(), t), (sp.back_score.iter().flat_map(back).collect(), 0.0)];
+        for (contours, at) in lines {
+            for c in &contours {
                 for w in c.flatten(TOL).windows(2) {
                     out.scores.push([local(w[0], at), local(w[1], at)]);
                 }
@@ -531,9 +540,14 @@ mod tests {
         );
         // Engraved on the back, as drawn for the part turned over left to right in its hole.
         let back = d.add_layer("Back", Op::Engrave);
-        d.s.layer_mut(back).unwrap().back = true;
+        d.s.layer_mut(back).unwrap().back = Back::Part;
         let mark = d.add_to(back, "back", Shape::path(Contour::rect(12.0, 25.0, 5.0, 5.0, 0.0)));
-        let id = d.add_part("side", vec![plate, hole, logo, band, mark], &lib).unwrap();
+        // And on a layer for the whole sheet turned over: drawn mirrored about the sheet's middle
+        // (x = 100), where the part lies on the turned sheet.
+        let sheet = d.add_layer("Back of sheet", Op::Engrave);
+        d.s.layer_mut(sheet).unwrap().back = Back::Sheet;
+        let mark2 = d.add_to(sheet, "back", Shape::path(Contour::rect(180.0, 25.0, 5.0, 5.0, 0.0)));
+        let id = d.add_part("side", vec![plate, hole, logo, band, mark, mark2], &lib).unwrap();
         let part = d.s.part(id).unwrap().clone();
         assert_eq!(d.s.part_thickness(&part, &lib), DEFAULT_THICKNESS);
         let solid = d.s.local_solid(&part, &lib).placed(&part);
@@ -545,8 +559,12 @@ mod tests {
         let marks: f64 = top.iter().copied().map(tri_area).sum();
         assert!((marks - (25.0 + 120.0)).abs() < 1e-6, "{marks}");
         // On the bottom face, mirrored: 2D x 12..17 is x 43..48 on the part turned back over.
-        let under = bounds(under.iter().flat_map(|t| t.iter().copied()));
-        assert!(near(under[0], [33.0, 20.0, 0.0]) && near(under[1], [38.0, 25.0, 0.0]), "{under:?}");
+        let (a, b): (Vec<&[V3; 3]>, Vec<&[V3; 3]>) = under.iter().partition(|t| t.iter().all(|p| p[0] > 20.0));
+        let a = bounds(a.iter().flat_map(|t| t.iter().copied()));
+        assert!(near(a[0], [33.0, 20.0, 0.0]) && near(a[1], [38.0, 25.0, 0.0]), "{a:?}");
+        // 2D x 180..185 on the turned sheet is x 15..20 on the part.
+        let b = bounds(b.iter().flat_map(|t| t.iter().copied()));
+        assert!(near(b[0], [5.0, 20.0, 0.0]) && near(b[1], [10.0, 25.0, 0.0]), "{b:?}");
         // The 2D top-left corner (10, 20) is local (0, 30): y flips, origin bottom-left.
         assert_eq!(
             d.s.part_bounds(&part, &lib).unwrap(),

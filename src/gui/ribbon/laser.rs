@@ -33,6 +33,14 @@ impl App {
                     self.export_xs(ui.ctx());
                 }
             });
+            let has_back = doc.lock().s.layers.iter().any(|l| l.back != crate::model::layer::Back::Front);
+            ui.vertical(|ui| {
+                ui.add_enabled_ui(has_back, |ui| {
+                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::REFRESH_CW), "Back side job", "Open the back side's laser job for double-sided parts in a new tab: the back-side layers on top, and the front's cut lines as guides to line the jig up with (mirrored when the whole sheet is turned over). Needs a layer set to Back in the Layers panel.") {
+                        self.back_side_job();
+                    }
+                });
+            });
         });
         panel(ui, "Library", |ui| {
             if self.small(ui, false, Icon::Glyph(crate::gui::lucide::LIBRARY), "Machines & materials…", "Your laser cutters and the power and speed to use for each material") {

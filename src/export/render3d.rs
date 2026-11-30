@@ -1062,7 +1062,7 @@ pub struct Spin {
     /// Pictures in the animation.
     pub frames: usize,
     /// Frames per second, 1 to 50. A GIF keeps frame times in hundredths of a second, so only
-    /// 100 / n is exact (50, 25, 20, 10, 5, 4, 2, 1); `delay` says what the GIF plays at.
+    /// 100 / n is exact (50, 33.3, 25, 20, 16.7, …, 1); `delay` says what the GIF plays at.
     pub fps: f64,
     /// How far the view turns over the animation, in degrees (360 = once round; negative turns the
     /// other way, 0 stands still).
@@ -1118,21 +1118,14 @@ impl Spin {
     }
 }
 
-/// Frame rates a GIF plays exactly (it keeps frame times in hundredths of a second), from slow.
-const EXACT_FPS: [f64; 4] = [10.0, 20.0, 25.0, 50.0];
-/// Pixels (frames × width × height) a suggested frame rate keeps under: a GIF of a few MB.
-const GIF_BUDGET: f64 = 60e6;
-
-/// A frame rate for a GIF of `seconds` that turns `degrees`, `size` pixels: the slowest exact rate
-/// that turns about 2° a frame (smooth enough to look continuous), at least 10 fps, then slower
-/// while the GIF would grow past `GIF_BUDGET`.
-pub fn suggested_fps(seconds: f64, degrees: f64, [w, h]: [usize; 2]) -> f64 {
-    let smooth = degrees.abs() / seconds.max(0.1) / 2.0;
-    let mut k = EXACT_FPS.iter().position(|r| *r >= smooth).unwrap_or(EXACT_FPS.len() - 1);
-    while k > 0 && EXACT_FPS[k] * seconds * (w * h) as f64 > GIF_BUDGET {
-        k -= 1;
-    }
-    EXACT_FPS[k]
+/// The highest frame rate a GIF of `seconds` at `size` pixels can have: a rate it plays exactly
+/// (100 / n, as it keeps frame times in hundredths of a second: 50, 33.3, 25, 20, 16.7, …) that
+/// keeps frames × width × height within `GIF_MAX_PIXELS`; 1 fps when none does.
+pub fn suggested_fps(seconds: f64, [w, h]: [usize; 2]) -> f64 {
+    (2..=100)
+        .map(|n| 100.0 / n as f64)
+        .find(|fps| (seconds * fps).round() * ((w * h) as f64) <= GIF_MAX_PIXELS as f64)
+        .unwrap_or(1.0)
 }
 
 /// The most pixels (frames × width × height) a GIF may have: about 400 frames of 800 × 600.
@@ -1483,12 +1476,11 @@ mod tests {
         // The view turns: a quarter of the way round the plate looks different.
         assert_ne!(frames[0].buffer(), frames[2].buffer());
         assert_eq!(spin.delay(), (5, 20.0));
-        // A slow turn needs fewer frames; a fast or small one more; a big one fewer again.
-        assert_eq!(suggested_fps(4.0, 360.0, [800, 600]), 25.0);
-        assert_eq!(suggested_fps(10.0, 360.0, [480, 360]), 20.0);
-        assert_eq!(suggested_fps(2.0, 360.0, [480, 360]), 50.0);
-        assert_eq!(suggested_fps(6.0, 360.0, [1080, 1080]), 10.0);
-        assert_eq!(suggested_fps(4.0, 0.0, [800, 600]), 10.0);
+        // As fast as the size allows, at a rate the GIF plays exactly.
+        assert_eq!(suggested_fps(4.0, [800, 600]), 50.0);
+        assert_eq!(suggested_fps(6.0, [1080, 1080]), 100.0 / 4.0);
+        assert_eq!(suggested_fps(10.0, [1920, 1080]), 100.0 / 11.0);
+        assert_eq!(suggested_fps(60.0, [2048, 2048]), 1.0);
         assert_eq!(Spin { fps: 30.0, ..spin.clone() }.delay().0, 3);
     }
 

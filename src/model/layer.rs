@@ -65,10 +65,31 @@ pub struct Layer {
     #[serde(default)]
     pub locked: bool,
     /// Back side: in 3D its engraving and scored lines are on the bottom face of the parts they
-    /// belong to. Drawn as the laser engraves it with each part turned over left to right and put
-    /// back in its hole in the sheet (the sheet as a jig), so the layer is that second job as it is.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub back: bool,
+    /// belong to. The layer is the second laser job as it is, with the sheet as a jig (see `Back`).
+    #[serde(default, skip_serializing_if = "Back::is_front")]
+    pub back: Back,
+}
+
+/// Which side of the parts a layer marks, and how they are turned over for the back's job. The
+/// sheet the parts are cut from is the jig: they go back in their holes turned over left to right.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Back {
+    /// The top face (the side lasered first).
+    #[default]
+    Front,
+    /// The bottom face, each part turned over in its own hole: drawn over the part's own place
+    /// (the part must be symmetric about its upright middle line to fit).
+    Part,
+    /// The bottom face, the whole sheet turned over with the parts in it: drawn at the part's place
+    /// mirrored about the sheet's upright middle line (any shape fits).
+    Sheet,
+}
+
+impl Back {
+    fn is_front(&self) -> bool {
+        *self == Back::Front
+    }
 }
 
 fn yes() -> bool {
@@ -77,7 +98,7 @@ fn yes() -> bool {
 
 impl Layer {
     pub fn new(id: u64, name: &str, op: Op) -> Self {
-        Self { id, name: name.into(), op, color: None, settings: Overrides::default(), line_interval: None, profile: None, image_mode: None, visible: true, locked: false, back: false }
+        Self { id, name: name.into(), op, color: None, settings: Overrides::default(), line_interval: None, profile: None, image_mode: None, visible: true, locked: false, back: Back::Front }
     }
 
     pub fn rgb(&self) -> [u8; 3] {
@@ -158,9 +179,9 @@ impl State {
         self.op(item) == Op::Engrave && item.shape.has_area()
     }
 
-    /// Whether the item's layer is a back-side layer (see `Layer::back`).
-    pub fn on_back(&self, item: &Item) -> bool {
-        self.layer(item.layer).is_some_and(|l| l.back)
+    /// How the item's layer marks the back (see `Back`).
+    pub fn on_back(&self, item: &Item) -> Back {
+        self.layer(item.layer).map_or(Back::Front, |l| l.back)
     }
 
     /// Whether the item's layer is shown (and so drawn, lasered and exported).

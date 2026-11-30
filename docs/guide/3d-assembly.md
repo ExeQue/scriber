@@ -30,21 +30,30 @@ as they come out of the machine. Other materials, such as acrylic, keep plain ed
 ### Double-sided parts
 
 A part can be engraved on both sides. The sheet it is cut from is the jig for the second side: cut
-and engrave the front, turn each part over left to right, put it back in its hole and engrave the
-back.
+and engrave the front, turn the parts over left to right, put them back in their holes and engrave
+the back. Either way works:
 
-1. Add an engrave (or score) layer for the back and turn on **Back** in the Layers panel.
-2. Draw the back on it over the part's own place on the sheet, as the laser engraves it with the
-   part turned over in its hole. The layer is that second job as it is: nothing is mirrored when it
-   is exported.
-3. Include its shapes in the part, as the front's engraving.
+- **Back: parts turned**: each part is turned over in its own hole. Draw its back over the part's
+  own place on the sheet. A part must be the same on both sides of its upright middle line to fit.
+- **Back: sheet turned**: the whole sheet is turned over with the parts in it. Draw a part's back
+  where the part lies on the turned sheet: its place mirrored about the sheet's upright middle line.
+  Any shape fits.
 
-In 3D the back-side shapes are on the part's bottom face, mirrored onto it, so they read the right way
-when you look at the back. To fit its hole once turned over, a part must be the same on both sides of
-its upright middle line.
+1. Add an engrave (or score) layer for the back (more than one is fine, e.g. two depths) and set it
+   to **Back: parts turned** or **Back: sheet turned** in the Layers panel. All back-side layers
+   must be turned the same way: the back is one job.
+2. Draw the back on it as the laser engraves it with the parts turned over. The layer is that job as
+   it is: nothing is mirrored when it is exported.
+3. Include its shapes in the parts, as the front's engraving.
 
-Run the jobs separately: hide the back layer for the first job, and the cut and front layers for the
-second.
+In 3D the back-side shapes are on the parts' bottom faces, so they read the right way when you look at
+the back.
+
+**Back side job** (Laser tab, **Export**; there only when a layer is set to Back) opens the second job
+in a new tab: the back-side layers on top, and the front's cut lines on a No output layer, *Front
+cuts (guide)*, to line the sheet up with (mirrored when the whole sheet is turned over). Front
+engraving and the 3D parts are left out. Its file is meant as `<name>-back.scrbr` next to the
+project; export it to the laser from there. For the first job, hide the back-side layers.
 
 **Bought parts** such as a dowel are drawn as helpers: a Ø8 mm circle on the No output layer (or a
 hidden layer), made a part with its own thickness set to the dowel's length (140 mm, say). It is never
@@ -187,10 +196,10 @@ turns about the upright axis through the middle of the assembly. A fitted view s
 way round; a zoomed view keeps its zoom. The window sets:
 
 - **Size** in pixels (16 to 2048 each way); **As the view** takes the size **Export PNG** uses.
-- **Frame rate**: 1 to 50 fps. A GIF keeps frame times in hundredths of a second, so 50, 25, 20,
-  10, 5, 4, 2 and 1 fps play exactly; for other rates the window shows the rate the GIF plays at.
-  With **Auto** (on until you type a rate) it suggests one for the length, turn and size: about 2° a
-  frame, at least 10 fps, and fewer frames for a big GIF, so it stays a few MB.
+- **Frame rate**: 1 to 50 fps. A GIF keeps frame times in hundredths of a second, so 100 / n fps
+  (50, 33.3, 25, 20, 16.7, …, 10, …, 1) play exactly; for other rates the window shows the rate the GIF plays at.
+  With **Auto** (on until you type a rate) it takes the highest rate the length and size allow
+  (within the 200 million pixel cap below) that the GIF plays exactly: 50, 33.3, 25, 20, 16.7, …
 - **Length** in seconds, and how far it **turns** in that time (360° = once round; **Other way**
   turns it clockwise).
 - **Explode out and back in**: the parts glide apart and back once per loop.

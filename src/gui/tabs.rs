@@ -49,6 +49,17 @@ impl App {
         self.ws.add(Document::new(w, h), true);
     }
 
+    /// Open the back side's laser job in a new tab (see `Document::back_side_document`).
+    pub(super) fn back_side_job(&mut self) {
+        let back = self.doc.lock().back_side_document();
+        match back {
+            Ok(d) => {
+                self.ws.add(d, true);
+            }
+            Err(e) => self.message = e,
+        }
+    }
+
     /// Close a tab; unsaved changes ask first.
     pub(super) fn close_tab(&mut self, id: u64) {
         let dirty = self.ws.get(id).is_some_and(|d| d.lock().dirty);
