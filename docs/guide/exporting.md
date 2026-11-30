@@ -15,7 +15,8 @@ Text is exported as outlines, so the laser software does not need the font.
 
 The save window starts in the project's folder, with the project's name: `falcon9.scrbr` suggests
 `falcon9.svg`, `falcon9.xs` and so on, and the 3D exports (PNG, GIF, STL) `falcon9-assembly.png`. A
-project that has not been saved yet suggests `design` and `assembly`.
+project that has not been saved yet suggests `design` and `assembly`. Once a file is saved, a small
+window offers to **Open file** (in the program your system opens it with) or **Show in folder**.
 
 ## xTool Studio projects
 
