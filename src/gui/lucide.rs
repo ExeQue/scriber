@@ -25,6 +25,8 @@ pub const MESSAGE_SQUARE: &str = "\u{e11b}";
 pub const REFRESH_CW: &str = "\u{e149}";
 pub const GIT_BRANCH: &str = "\u{e0e5}";
 pub const FOLDER_OUTPUT: &str = "\u{e33b}";
+pub const ZOOM_IN: &str = "\u{e1b6}";
+pub const RULER: &str = "\u{e14f}";
 
 /// Add the icon font after the default fonts, so its private-use codepoints work in any text.
 pub fn install(ctx: &egui::Context) {

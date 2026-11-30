@@ -259,7 +259,8 @@ fn panel<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
         let w = row.response.rect.width();
         ui.allocate_ui_with_layout(vec2(w, 14.0), Layout::top_down(Align::Center), |ui| {
             ui.set_min_width(w);
-            ui.label(RichText::new(title).small().weak());
+            // Never wrapped: a title wider than its buttons widens the panel instead.
+            ui.add(egui::Label::new(RichText::new(title).small().weak()).extend());
         });
         row.inner
     });

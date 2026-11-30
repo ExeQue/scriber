@@ -68,8 +68,9 @@ in 2D.
 
 1. Choose **Mate**, **Flush**, **Angle** or **Insert** (3D tab, **Constrain**, or the **Mates**
    section of the panel).
-2. Click the face that stays. A dot and an arrow show the face under the pointer and which way it
-   faces.
+2. Click the face that stays. The face under the pointer is outlined, with an arrow showing which
+   way it faces. Near the edge of a part, the thin wall there is taken, so edges are easy to hit;
+   <kbd>Tab</kbd> steps to the face behind (the bottom under the top, say).
 3. Click the face of the part to move. It turns and moves into place at once.
 
 | Mate | What it does |

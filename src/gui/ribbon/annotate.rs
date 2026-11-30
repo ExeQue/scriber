@@ -15,7 +15,7 @@ impl App {
         panel(ui, "Guides", |ui| {
             self.smalls(ui, &[(Some(Cmd::Xline), "Guide line"), (Some(Cmd::Ray), "Guide ray"), (Some(Cmd::Centerline), "Centre line"), (Some(Cmd::Centermark), "Centre mark")]);
             ui.vertical(|ui| {
-                if self.small(ui, self.show_guides, Icon::Glyph("👁"), "Show guide lines", "Show or hide the guide lines (they are never cut)") {
+                if self.small(ui, self.show_guides, Icon::Glyph(crate::gui::lucide::EYE), "Show guide lines", "Show or hide the guide lines (they are never cut)") {
                     self.show_guides = !self.show_guides;
                 }
             });

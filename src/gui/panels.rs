@@ -219,14 +219,15 @@ impl App {
                     });
                 }
                 ui.horizontal_wrapped(|ui| {
+                    // Lucide icons (see lucide.rs): rotate-cw, flip-horizontal-2, flip-vertical-2, copy, combine, ungroup, trash-2.
                     let buttons: [(&str, Action); 7] = [
-                        ("⟳ Rotate 90°", Action::Transform(Transform { rotate: 90.0, ..Default::default() })),
-                        ("⇆ Mirror", Action::Transform(Transform { mirror_x: true, ..Default::default() })),
-                        ("⇅ Flip", Action::Transform(Transform { mirror_y: true, ..Default::default() })),
-                        ("⧉ Duplicate", Action::Duplicate),
-                        ("◫ Combine", Action::Combine),
-                        ("◰ Break apart", Action::BreakApart),
-                        ("🗑 Delete", Action::Delete),
+                        ("\u{e14d} Rotate 90°", Action::Transform(Transform { rotate: 90.0, ..Default::default() })),
+                        ("\u{e362} Mirror", Action::Transform(Transform { mirror_x: true, ..Default::default() })),
+                        ("\u{e364} Flip", Action::Transform(Transform { mirror_y: true, ..Default::default() })),
+                        ("\u{e0a2} Duplicate", Action::Duplicate),
+                        ("\u{e451} Combine", Action::Combine),
+                        ("\u{e46c} Break apart", Action::BreakApart),
+                        ("\u{e18e} Delete", Action::Delete),
                     ];
                     for (label, a) in buttons {
                         if ui.button(label).clicked() {

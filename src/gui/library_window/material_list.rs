@@ -98,7 +98,7 @@ pub(super) fn legend(ui: &mut egui::Ui) {
 }
 
 pub(super) fn search_box(ui: &mut egui::Ui, f: &mut Filter) {
-    ui.add(egui::TextEdit::singleline(&mut f.search).hint_text("🔍 Search").desired_width(f32::INFINITY));
+    ui.add(egui::TextEdit::singleline(&mut f.search).hint_text("\u{e155} Search").desired_width(f32::INFINITY));
 }
 
 /// The category filter as a drop-down (for the narrow sidebar).

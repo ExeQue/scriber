@@ -14,18 +14,23 @@ impl App {
             self.library = Some(Editor::new(&doc.lock().s).on_materials());
         }
         panel(ui, "Export", |ui| {
+            // Two rows a column: a third would push the panel's title below the others.
+            let out = Icon::Glyph(crate::gui::lucide::FOLDER_OUTPUT);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                if self.small(ui, false, Icon::Glyph("💾"), "SVG for the laser", "Save the drawing as an SVG file for the laser software") {
+                if self.small(ui, false, out, "SVG for the laser", "Save the drawing as an SVG file for the laser software") {
                     self.export_svg(ui.ctx());
                 }
-                if self.small(ui, false, Icon::Glyph("💾"), "DXF for CAD", "Save the drawing as a DXF file (mm, one DXF layer per layer) for CAD programs and laser software") {
+                if self.small(ui, false, out, "DXF for CAD", "Save the drawing as a DXF file (mm, one DXF layer per layer) for CAD programs and laser software") {
                     self.export_dxf(ui.ctx());
                 }
-                if self.small(ui, false, Icon::Glyph("🖼"), "PNG picture", "Save a picture of the drawing") {
+            });
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                if self.small(ui, false, out, "PNG picture", "Save a picture of the drawing") {
                     self.export_png(ui.ctx());
                 }
-                if self.small(ui, false, Icon::Glyph("💾"), "xTool Studio (.xs)", "Save an xTool Studio project with each layer's processing type, power, speed and passes") {
+                if self.small(ui, false, out, "xTool Studio (.xs)", "Save an xTool Studio project with each layer's processing type, power, speed and passes") {
                     self.export_xs(ui.ctx());
                 }
             });

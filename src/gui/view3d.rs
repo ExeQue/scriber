@@ -64,6 +64,11 @@ pub(super) struct View3d {
     shown_key: String,
     /// The face under the pointer while picking faces: where it is and its normal.
     hover_face: Option<(FaceOn, V3, V3)>,
+    /// Which of the faces under the pointer is taken (Tab steps to the one behind), and where the
+    /// pointer was when it was chosen.
+    hover_other: (usize, [i32; 2]),
+    /// Tab presses taken from egui's input while picking faces (see `raw_input_hook`).
+    pub face_tabs: usize,
 }
 
 /// A mate being made: its kind and numbers, and the first face once picked.
@@ -141,6 +146,8 @@ impl View3d {
             shown: Scene::default(),
             shown_key: String::new(),
             hover_face: None,
+            hover_other: (0, [0, 0]),
+            face_tabs: 0,
         }
     }
 
@@ -377,8 +384,21 @@ impl App {
                 .mating
                 .as_ref()
                 .is_some_and(|m| m.kind == MateKind::Insert);
+            // Tab: the next face under the pointer ("Select Other", as in Inventor).
+            let spot = [at.x as i32, at.y as i32];
+            if spot != v.hover_other.1 {
+                v.hover_other = (0, spot);
+            }
+            v.hover_other.0 += std::mem::take(&mut v.face_tabs);
+            // Within 8 points of a wall's edge, the wall: thin edges are easy to click.
+            let snap = 8.0 / v.cam.scale(h).max(1e-9);
+            let hits =
+                d.s.part(id)
+                    .map(|p| d.s.faces_at(p, &lib, o, dir, circles, snap))
+                    .unwrap_or_default();
             if let Some(part) = d.s.part(id)
-                && let Some((face, hit)) = d.s.face_at(part, &lib, o, dir, circles)
+                && !hits.is_empty()
+                && let Some((face, hit)) = hits.get(v.hover_other.0 % hits.len()).cloned()
                 && let Ok(f) = d.s.part_face(part, &face, &lib)
             {
                 v.hover_face = Some((FaceOn { part: id, face }, hit, f.placed(part).normal));
@@ -531,6 +551,27 @@ impl App {
             .into_iter()
             .map(|f| (f, theme.selected))
             .chain(v.hover_face.clone().map(|f| (f, theme.accent)));
+        let to_screen = |p: V3| {
+            pr.project(p)
+                .map(|q| rect.min + vec2(q[0] as f32, q[1] as f32))
+        };
+        let marks: Vec<_> = marks.collect();
+        {
+            // The whole face, outlined.
+            let d = self.doc.lock();
+            let lib = library::get().clone();
+            for ((f, _, _), colour) in &marks {
+                let Some(part) = d.s.part(f.part) else {
+                    continue;
+                };
+                for ring in d.s.face_outline(part, &f.face, &lib) {
+                    let pts: Vec<Pos2> = ring.iter().filter_map(|p| to_screen(*p)).collect();
+                    if pts.len() == ring.len() && pts.len() > 1 {
+                        painter.add(egui::Shape::closed_line(pts, Stroke::new(3.0, *colour)));
+                    }
+                }
+            }
+        }
         for ((_, at, n), colour) in marks {
             let tip = [0, 1, 2].map(|k| at[k] + n[k] * 12.0 / v.cam.scale(h).max(1e-9) * 2.0);
             if let (Some(a), Some(b)) = (pr.project(at), pr.project(tip)) {

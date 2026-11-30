@@ -697,6 +697,20 @@ impl App {
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         self.take_tabs(ctx, raw);
+        // Picking a face for a mate: Tab steps to the face behind, not egui's focus.
+        if let Some(v) = self.three_d.as_mut().filter(|v| v.mating.is_some())
+            && !ctx.text_edit_focused()
+        {
+            raw.events.retain(|e| match e {
+                egui::Event::Key { key: egui::Key::Tab, pressed, modifiers, .. } if !modifiers.command => {
+                    if *pressed {
+                        v.face_tabs += 1;
+                    }
+                    false
+                }
+                _ => true,
+            });
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

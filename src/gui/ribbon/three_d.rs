@@ -19,7 +19,7 @@ impl App {
                     if self.small(
                         ui,
                         false,
-                        Icon::Glyph("⛶"),
+                        Icon::Glyph(crate::gui::lucide::MAXIMIZE),
                         "Fit",
                         "Show every part (or press Z)",
                     ) && let Some(v) = &mut self.three_d
@@ -79,7 +79,7 @@ impl App {
                     if self.small(
                         ui,
                         false,
-                        Icon::Glyph("⧉"),
+                        Icon::Glyph(crate::gui::lucide::COPY),
                         "Duplicate",
                         "Copy the selected parts (Ctrl+D)",
                     ) {

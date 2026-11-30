@@ -153,6 +153,7 @@ impl State {
 
     /// The face of `part` a ray from `origin` along `dir` (world) hits first, and where (world).
     /// With `circles`, a hit on the top or bottom near a round hole or outline picks that circle.
+    #[cfg(test)]
     pub fn face_at(
         &self,
         part: &Part,
@@ -161,7 +162,26 @@ impl State {
         dir: V3,
         circles: bool,
     ) -> Option<(FaceRef, V3)> {
-        let [bx, by, _, bh] = outline_bbox(self, part)?;
+        self.faces_at(part, lib, origin, dir, circles, 0.0)
+            .into_iter()
+            .next()
+    }
+
+    /// Every face of `part` the ray passes through, nearest first (each once), for picking the one
+    /// behind ("Select Other"). A hit on the top or bottom within `snap` mm of a wall's edge picks
+    /// that wall first, so thin edges can be clicked.
+    pub fn faces_at(
+        &self,
+        part: &Part,
+        lib: &Library,
+        origin: V3,
+        dir: V3,
+        circles: bool,
+        snap: f64,
+    ) -> Vec<(FaceRef, V3)> {
+        let Some([bx, by, _, bh]) = outline_bbox(self, part) else {
+            return Vec::new();
+        };
         let t = self.part_thickness(part, lib);
         let body: Vec<Vec<Point>> = loops(&split(self, part).body)
             .iter()
@@ -173,10 +193,10 @@ impl State {
         let d = tr(dir);
         let at = |s: f64| [o[0] + d[0] * s, o[1] + d[1] * s, o[2] + d[2] * s];
         let faces = self.part_faces(part, lib);
-        let mut best: Option<(f64, FaceRef)> = None;
+        let mut hits: Vec<(f64, FaceRef)> = Vec::new();
         let mut take = |s: f64, f: FaceRef| {
-            if s > 0.0 && best.as_ref().is_none_or(|b| s < b.0) {
-                best = Some((s, f));
+            if s > 0.0 {
+                hits.push((s, f));
             }
         };
         for f in &faces {
@@ -185,6 +205,22 @@ impl State {
                     let s = (f.point[2] - o[2]) / d[2];
                     let h = at(s);
                     if inside(&body, [h[0], h[1]]) {
+                        // Close to a wall's edge: that wall, a hair in front of the top.
+                        let edge = (snap > 0.0)
+                            .then(|| {
+                                faces.iter().find(|w| {
+                                    let n = w.normal;
+                                    let (dx, dy) = (h[0] - w.point[0], h[1] - w.point[1]);
+                                    matches!(w.face, FaceRef::Side { .. })
+                                        && (dx * n[0] + dy * n[1]).abs() < snap
+                                        && (dx * -n[1] + dy * n[0]).abs()
+                                            <= w.size.map_or(0.0, |z| z[0]) / 2.0
+                                })
+                            })
+                            .flatten();
+                        if let Some(w) = edge {
+                            take(s - 1e-6, w.face.clone());
+                        }
                         let near = circles
                             .then(|| {
                                 faces.iter().find(|c| {
@@ -234,7 +270,61 @@ impl State {
                 _ => {}
             }
         }
-        best.map(|(s, f)| (f, part.place(at(s))))
+        hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut out: Vec<(FaceRef, V3)> = Vec::new();
+        for (s, f) in hits {
+            if !out.iter().any(|o| o.0 == f) {
+                out.push((f, part.place(at(s))));
+            }
+        }
+        out
+    }
+
+    /// The outline of a face in the world, as closed polylines (to highlight it).
+    pub fn face_outline(&self, part: &Part, face: &FaceRef, lib: &Library) -> Vec<Vec<V3>> {
+        let Ok(f) = self.part_face(part, face, lib) else {
+            return Vec::new();
+        };
+        let t = self.part_thickness(part, lib);
+        let local: Vec<Vec<V3>> = match face {
+            FaceRef::Top | FaceRef::Bottom => {
+                let Some([bx, by, _, bh]) = outline_bbox(self, part) else {
+                    return Vec::new();
+                };
+                let z = if *face == FaceRef::Top { t } else { 0.0 };
+                loops(&split(self, part).body)
+                    .iter()
+                    .map(|l| l.iter().map(|p| [p[0] - bx, by + bh - p[1], z]).collect())
+                    .collect()
+            }
+            FaceRef::Side { .. } => {
+                let (n, half) = (f.normal, f.size.map_or(0.0, |z| z[0]) / 2.0);
+                let a = [f.point[0] - n[1] * half, f.point[1] + n[0] * half];
+                let b = [f.point[0] + n[1] * half, f.point[1] - n[0] * half];
+                vec![vec![
+                    [a[0], a[1], 0.0],
+                    [b[0], b[1], 0.0],
+                    [b[0], b[1], t],
+                    [a[0], a[1], t],
+                ]]
+            }
+            FaceRef::Circle { .. } => {
+                let r = f.radius.unwrap_or(0.0);
+                let ring = |z: f64| {
+                    (0..48)
+                        .map(|k| {
+                            let a = k as f64 * std::f64::consts::TAU / 48.0;
+                            [f.point[0] + r * a.cos(), f.point[1] + r * a.sin(), z]
+                        })
+                        .collect()
+                };
+                vec![ring(0.0), ring(t)]
+            }
+        };
+        local
+            .into_iter()
+            .map(|l| l.into_iter().map(|p| part.place(p)).collect())
+            .collect()
     }
 
     /// One face of a part, in its own frame.
@@ -368,5 +458,21 @@ mod tests {
                 contour: 0
             }
         );
+        // Behind the top: the bottom ("Select Other"); near the top's edge, with snap, the wall.
+        let all =
+            d.s.faces_at(part, &lib, [5.0, -100.0, 15.0], [0.0, 1.0, 0.0], false, 0.0);
+        let kinds: Vec<FaceRef> = all.iter().map(|h| h.0.clone()).collect();
+        assert_eq!(kinds, vec![FaceRef::Top, FaceRef::Bottom]);
+        let edge =
+            d.s.faces_at(part, &lib, [5.0, -100.0, 29.5], [0.0, 1.0, 0.0], false, 1.0);
+        assert_eq!(
+            edge[0].0,
+            FaceRef::Side {
+                item: plate,
+                contour: 0,
+                segment: 0
+            }
+        );
+        assert_eq!(d.s.face_outline(part, &FaceRef::Top, &lib).len(), 3);
     }
 }

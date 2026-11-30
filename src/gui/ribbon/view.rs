@@ -11,20 +11,20 @@ impl App {
             ui.add_enabled_ui(editing, |ui| self.large(ui, Some(Cmd::Zoom), "Window"));
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                if self.small(ui, false, Icon::Glyph("⛶"), "Whole material", &format!("Show the whole material\nShortcut: {}", shortcuts::of(Action::ZoomAll).unwrap_or("-"))) {
+                if self.small(ui, false, Icon::Glyph(crate::gui::lucide::MAXIMIZE), "Whole material", &format!("Show the whole material\nShortcut: {}", shortcuts::of(Action::ZoomAll).unwrap_or("-"))) {
                     self.view.zoom_extents();
                 }
                 if self.small(ui, false, Icon::Glyph("⟲"), "Previous view", "Go back to the view before") {
                     self.zoom_previous();
                 }
-                if self.small(ui, false, Icon::Glyph("🔍"), "Selection", "Zoom to the selected shapes") {
+                if self.small(ui, false, Icon::Glyph(crate::gui::lucide::ZOOM_IN), "Selection", "Zoom to the selected shapes") {
                     self.zoom_selection();
                 }
             });
         });
         panel(ui, "Laser", |ui| {
             let key = shortcuts::preview_key();
-            if self.small(ui, self.preview.is_some(), Icon::Glyph("👁"), "Preview", &format!("Show only what the laser makes\nShortcut: {key}")) {
+            if self.small(ui, self.preview.is_some(), Icon::Glyph(crate::gui::lucide::EYE), "Preview", &format!("Show only what the laser makes\nShortcut: {key}")) {
                 self.toggle_preview();
             }
             if self.small(ui, self.three_d.is_some(), Icon::Glyph("3D"), "3D view", "See the parts of the 3D assembly put together") {
@@ -34,8 +34,8 @@ impl App {
         panel(ui, "Show", |ui| {
             let toggles: [(&mut bool, &str, &str, &str); 3] = [
                 (&mut self.aids.grid, "#", "Grid", "Show the grid (F7)"),
-                (&mut self.show_guides, "👁", "Guide lines", "Show the guide lines (they are never cut)"),
-                (&mut self.measure_hover, "📏", "Measure on hover", "Show lengths and sizes under the pointer (or hold Ctrl)"),
+                (&mut self.show_guides, crate::gui::lucide::EYE, "Guide lines", "Show the guide lines (they are never cut)"),
+                (&mut self.measure_hover, crate::gui::lucide::RULER, "Measure on hover", "Show lengths and sizes under the pointer (or hold Ctrl)"),
             ];
             let compact = self.ribbon.compact;
             ui.vertical(|ui| {

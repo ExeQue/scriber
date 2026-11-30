@@ -273,7 +273,7 @@ fn picker(ctx: &egui::Context, st: &mut State, ed: &mut Editor) {
         ui.heading("Import from xTool Studio");
         ui.label(RichText::new(XTOOL_HELP).small().weak());
         ui.add_space(4.0);
-        ui.add(egui::TextEdit::singleline(&mut p.search).hint_text("🔍 Search").desired_width(f32::INFINITY));
+        ui.add(egui::TextEdit::singleline(&mut p.search).hint_text("\u{e155} Search").desired_width(f32::INFINITY));
         let words: Vec<String> = p.search.to_lowercase().split_whitespace().map(str::to_string).collect();
         let matches = |g: &XtoolGroup| words.iter().all(|w| g.name.to_lowercase().contains(w));
         let importable: Vec<bool> = p.list.iter().map(|g| !g.targets(&ed.lib, doc_machine).is_empty()).collect();
