@@ -4,7 +4,9 @@
 
 use super::TURN;
 use crate::export::render3d::{Camera, VIEWS};
-use eframe::egui::{self, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2};
+use eframe::egui::{
+    self, FontId, Painter, PointerButton, Pos2, Rect, Sense, Shape, Stroke, Ui, vec2,
+};
 
 /// A direction from the cube's middle: each axis -1, 0 or 1 (a face, an edge or a corner).
 type Dir = [i8; 3];
@@ -39,30 +41,50 @@ pub(super) struct NavCube {
     hover: Option<Dir>,
     /// A turn on its way: from and to (yaw, pitch), and when it started.
     anim: Option<(View, View, f64)>,
+    /// The view the turn set last; anything else moving the camera stops the turn.
+    last: View,
 }
 
 impl NavCube {
     /// Take the pointer over the cube and its home button, and move `cam` on a turn on its way.
     /// Call after the view's own widget, so the cube is on top of it and keeps its clicks.
     pub fn update(&mut self, ui: &Ui, view: Rect, cam: &mut Camera, auto_fit: &mut bool, now: f64) {
+        if self.anim.is_some() && (cam.yaw, cam.pitch) != self.last {
+            self.anim = None;
+        }
         let (cube, home) = rects(view);
         let id = ui.scope_id().with("nav-cube");
-        let resp = ui.interact(cube, id, Sense::click_and_drag());
-        let home_resp = ui.interact(home, id.with("home"), Sense::click());
         let c = cube.center();
         let at = |p: Pos2| [((p.x - c.x) / HALF) as f64, ((p.y - c.y) / HALF) as f64];
-        self.hover = resp.hover_pos().and_then(|p| hit(cam, at(p)));
-        if resp.dragged() {
+        // Only the cube itself and the button take the pointer, not the rest of their square.
+        let ctx = ui.ctx();
+        let on = |r: Rect, shape: &dyn Fn(Pos2) -> bool| {
+            ctx.pointer_latest_pos()
+                .is_some_and(|p| r.contains(p) && shape(p))
+        };
+        let cube_on = on(cube, &|p| hit(cam, at(p)).is_some())
+            || ctx.dragged_id() == Some(id)
+            || ctx.input(|i| {
+                i.pointer.any_down() && i.pointer.press_origin().is_some_and(|p| cube.contains(p))
+            });
+        let home_on = on(home, &|_| true);
+        let resp = cube_on.then(|| ui.interact(cube, id, Sense::click_and_drag()));
+        let home_resp = home_on.then(|| ui.interact(home, id.with("home"), Sense::click()));
+        let resp = resp.as_ref();
+        self.hover = resp
+            .and_then(|r| r.hover_pos())
+            .and_then(|p| hit(cam, at(p)));
+        if let Some(resp) = resp.filter(|r| r.dragged_by(PointerButton::Primary)) {
             let d = resp.drag_delta();
             cam.yaw -= d.x as f64 * TURN;
             cam.pitch = (cam.pitch + d.y as f64 * TURN).clamp(-89.9, 89.9);
             *auto_fit = false;
             self.anim = None;
         }
-        let to = if home_resp.clicked() {
+        let to = if home_resp.is_some_and(|r| r.clicked()) {
             *auto_fit = true;
             Some((VIEWS[0].1, VIEWS[0].2))
-        } else if resp.clicked() {
+        } else if let Some(resp) = resp.filter(|r| r.clicked()) {
             resp.interact_pointer_pos()
                 .and_then(|p| hit(cam, at(p)))
                 .map(|d| view_of(d, cam.yaw))
@@ -75,6 +97,7 @@ impl NavCube {
         if let Some((from, to, start)) = self.anim {
             let t = ((now - start) / SECONDS).clamp(0.0, 1.0);
             (cam.yaw, cam.pitch) = blend(from, to, t);
+            self.last = (cam.yaw, cam.pitch);
             if t >= 1.0 {
                 self.anim = None;
             } else {
@@ -163,13 +186,14 @@ impl NavCube {
     }
 }
 
-/// The cube's square in the top-right corner of `view`, and the home button at its top-left.
+/// The cube's square in the top-right corner of `view`, and the home button left of its top.
 fn rects(view: Rect) -> (Rect, Rect) {
     let cube = Rect::from_min_size(
         view.right_top() + vec2(-SIZE - MARGIN, MARGIN),
         vec2(SIZE, SIZE),
     );
-    (cube, Rect::from_min_size(cube.left_top(), vec2(HOME, HOME)))
+    let home = cube.left_top() - vec2(HOME + 2.0, 0.0);
+    (cube, Rect::from_min_size(home, vec2(HOME, HOME)))
 }
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
