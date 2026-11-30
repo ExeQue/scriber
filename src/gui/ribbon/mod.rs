@@ -9,6 +9,7 @@ mod arrange;
 mod home;
 mod laser;
 mod parametric;
+mod three_d;
 mod view;
 
 use super::App;
@@ -27,10 +28,11 @@ pub enum Tab {
     Arrange,
     Laser,
     View,
+    ThreeD,
 }
 
 impl Tab {
-    const ALL: [Tab; 6] = [Tab::Home, Tab::Annotate, Tab::Parametric, Tab::Arrange, Tab::Laser, Tab::View];
+    const ALL: [Tab; 7] = [Tab::Home, Tab::Annotate, Tab::Parametric, Tab::Arrange, Tab::Laser, Tab::View, Tab::ThreeD];
 }
 
 #[derive(Default)]
@@ -40,7 +42,7 @@ pub(super) struct Ribbon {
     /// Small buttons show only their icon, because the tab did not fit with labels.
     compact: bool,
     /// The width each tab needs with labels, measured when it was last drawn with them.
-    full_width: [Option<f32>; 6],
+    full_width: [Option<f32>; 7],
     /// The open list of a split button's ways to draw.
     flyout: Option<Flyout>,
 }
@@ -75,7 +77,7 @@ impl App {
     pub(in crate::gui) fn ribbon(&mut self, ui: &mut Ui, editing: bool) {
         ui.horizontal(|ui| {
             for (n, t) in Tab::ALL.into_iter().enumerate() {
-                let name = ["Home", "Annotate", "Parametric", "Arrange", "Laser", "View"][n];
+                let name = ["Home", "Annotate", "Parametric", "Arrange", "Laser", "View", "3D"][n];
                 if ui.selectable_label(self.ribbon.tab == t, RichText::new(name).size(14.0)).clicked() {
                     self.ribbon.tab = t;
                     self.ribbon.collapsed = false;
@@ -108,6 +110,7 @@ impl App {
                         Tab::Arrange => ui.add_enabled_ui(editing, |ui| self.arrange(ui)).inner,
                         Tab::Laser => self.laser(ui),
                         Tab::View => self.view_tab(ui, editing),
+                        Tab::ThreeD => self.three_d_tab(ui),
                     }
                 })
                 .response

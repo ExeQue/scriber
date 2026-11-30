@@ -47,6 +47,7 @@ export default defineConfig({
           { text: 'Importing from xTool Studio', link: '/importing-xtool-materials' },
           { text: 'Exporting', link: '/guide/exporting' },
           { text: 'Preview and check', link: '/guide/preview-and-check' },
+          { text: '3D assembly', link: '/guide/3d-assembly' },
           { text: 'Several documents', link: '/guide/documents' },
           { text: 'Copy and paste', link: '/guide/copy-and-paste' },
           { text: 'Review comments', link: '/guide/comments' },

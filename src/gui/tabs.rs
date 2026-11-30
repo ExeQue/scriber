@@ -34,6 +34,7 @@ impl App {
             self.preview = Some(Default::default());
         }
         self.check.forget();
+        self.reset_3d();
         self.comments.close_thread();
         (self.isolated, self.drag, self.hover, self.measured, self.grip_menu, self.grip_rest) = (None, None, None, None, None, None);
         self.hidden_bars.clear();

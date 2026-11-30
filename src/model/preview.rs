@@ -29,16 +29,21 @@ pub fn palette(s: &State, lib: &Library) -> Palette {
 /// The palette from the sheet colour alone (`chosen`: a material is set, even an unknown one).
 pub fn sheet_palette(material: Option<&crate::library::Material>, chosen: bool) -> Palette {
     if let Some(c) = material.and_then(|m| m.color) {
-        let mix = |to: f32, t: f32| c.map(|v| (v as f32 + (to - v as f32) * t).round() as u8);
-        // Laser marks darken a light sheet; on a dark one (black acrylic, slate) they show lighter.
-        let dark = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) < 60.0;
-        let mark = |t: f32| if dark { mix(255.0, t) } else { mix(0.0, t) };
-        Palette { sheet: c, piece: mix(255.0, 0.15), bed: [40, 40, 44], burn: mark(0.65), cut: mark(0.8), score: mark(0.5) }
+        colour_palette(c)
     } else if chosen {
         Palette { sheet: [214, 178, 128], piece: [224, 190, 142], bed: [40, 40, 44], burn: [74, 44, 22], cut: [40, 24, 12], score: [96, 60, 30] }
     } else {
         Palette { sheet: [222, 222, 218], piece: [234, 234, 230], bed: [40, 40, 44], burn: [62, 62, 62], cut: [30, 30, 30], score: [90, 90, 90] }
     }
+}
+
+/// The palette of a sheet of colour `c`.
+pub fn colour_palette(c: [u8; 3]) -> Palette {
+    let mix = |to: f32, t: f32| c.map(|v| (v as f32 + (to - v as f32) * t).round() as u8);
+    // Laser marks darken a light sheet; on a dark one (black acrylic, slate) they show lighter.
+    let dark = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) < 60.0;
+    let mark = |t: f32| if dark { mix(255.0, t) } else { mix(0.0, t) };
+    Palette { sheet: c, piece: mix(255.0, 0.15), bed: [40, 40, 44], burn: mark(0.65), cut: mark(0.8), score: mark(0.5) }
 }
 
 /// Energy that gives the full burn colour: 80 % power at 100 mm/s, one pass, 100 lines/cm.

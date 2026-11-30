@@ -47,6 +47,7 @@ impl App {
     pub(super) fn toggle_preview(&mut self) {
         if self.preview.take().is_none() {
             self.cancel();
+            self.three_d = None;
             self.preview = Some(Preview::default());
         }
     }

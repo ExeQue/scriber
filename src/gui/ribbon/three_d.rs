@@ -1,0 +1,202 @@
+//! 3D: the assembly view, where to look from, and the parts (made of shapes from the drawing).
+
+use super::{App, Icon, button, panel};
+use eframe::egui::Ui;
+
+impl App {
+    pub(super) fn three_d_tab(&mut self, ui: &mut Ui) {
+        let on = self.three_d.is_some();
+        panel(ui, "View", |ui| {
+            if button(ui, true, false, on, Icon::Glyph("3D"), "3D view")
+                .on_hover_text("3D view\nSee the parts put together (click again for the drawing)")
+                .clicked()
+            {
+                self.toggle_3d();
+            }
+            ui.add_enabled_ui(on, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    if self.small(
+                        ui,
+                        false,
+                        Icon::Glyph("⛶"),
+                        "Fit",
+                        "Show every part (or press Z)",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.fit();
+                    }
+                    let ortho = self.three_d.as_ref().is_some_and(|v| v.ortho());
+                    if self.small(
+                        ui,
+                        ortho,
+                        Icon::Glyph("▱"),
+                        "Parallel",
+                        "No perspective: parallel edges stay parallel",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.toggle_ortho();
+                    }
+                });
+            });
+        });
+        panel(ui, "Look from", |ui| {
+            ui.add_enabled_ui(on, |ui| {
+                for column in [["iso", "front", "top"], ["right", "left", "back"]] {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for name in column {
+                            let label = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+                            if self.small(
+                                ui,
+                                false,
+                                Icon::Glyph("◇"),
+                                &label,
+                                &format!("Look at the assembly from the {name}"),
+                            ) && let Some(v) = &mut self.three_d
+                            {
+                                v.look_from(name);
+                            }
+                        }
+                    });
+                }
+            });
+        });
+        panel(ui, "Parts", |ui| {
+            let has_selection = !self.doc.lock().selection.is_empty();
+            let add = ui
+                .add_enabled_ui(has_selection, |ui| {
+                    button(ui, true, false, false, Icon::Glyph("＋"), "Add part")
+                })
+                .inner;
+            if add.on_hover_text("Add part\nMake a part of the shapes selected in 2D: its cut outline (with holes) as thick as the material, engraving on top").on_disabled_hover_text("Add part\nSelect the shapes of a part in 2D first").clicked() {
+                self.add_part();
+            }
+            let picked = !self.chosen_parts().is_empty();
+            ui.add_enabled_ui(on && picked, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    if self.small(
+                        ui,
+                        false,
+                        Icon::Glyph("⧉"),
+                        "Duplicate",
+                        "Copy the selected parts (Ctrl+D)",
+                    ) {
+                        self.duplicate_parts();
+                    }
+                    if self.small(
+                        ui,
+                        false,
+                        Icon::Glyph("✕"),
+                        "Delete",
+                        "Remove the selected parts (Del); their shapes stay in the drawing",
+                    ) {
+                        self.delete_parts();
+                    }
+                    if self.small(
+                        ui,
+                        false,
+                        Icon::Glyph("✎"),
+                        "Edit in 2D",
+                        "Go to the drawing with the part's shapes selected",
+                    ) && let Some(id) = self.chosen_parts().first().copied()
+                    {
+                        self.edit_part_in_2d(id);
+                    }
+                });
+            });
+        });
+        panel(ui, "Constrain", |ui| {
+            use crate::model::assembly::MateKind;
+            let mating = self
+                .three_d
+                .as_ref()
+                .and_then(|v| v.mating.as_ref().map(|m| m.kind));
+            ui.add_enabled_ui(on, |ui| {
+                for column in [[(MateKind::Mate, "⇄", "The faces touch, facing each other"), (MateKind::Flush, "⇉", "The faces lie in one plane, facing the same way")], [(MateKind::Angle, "∠", "The faces stand at an angle (set it in the panel)"), (MateKind::Insert, "◎", "Two circles share an axis and meet: a peg in a hole")]] {
+                    ui.vertical(|ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for (kind, glyph, tip) in column {
+                            let label = crate::gui::view3d::kind_label(kind);
+                            if self.small(ui, mating == Some(kind), Icon::Glyph(glyph), label, &format!("{tip}. Click the face that stays, then the face of the part to move.")) {
+                                self.start_mate(kind);
+                            }
+                        }
+                    });
+                }
+            });
+        });
+        panel(ui, "Inspect", |ui| {
+            ui.add_enabled_ui(on, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    let v = self.three_d.as_ref();
+                    let (labels, clashes, exploded) = (
+                        v.is_some_and(|v| v.labels),
+                        v.is_some_and(|v| v.clashes),
+                        v.is_some_and(|v| v.explode > 0.0),
+                    );
+                    if self.small(
+                        ui,
+                        labels,
+                        Icon::Glyph("#"),
+                        "Labels",
+                        "Write each part's id and name on it",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.labels = !v.labels;
+                    }
+                    if self.small(
+                        ui,
+                        clashes,
+                        Icon::Glyph("⚠"),
+                        "Interference",
+                        "Show parts that cut into each other in red, and list them in the panel",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.clashes = !v.clashes;
+                    }
+                    if self.small(
+                        ui,
+                        exploded,
+                        Icon::Glyph("✣"),
+                        "Explode",
+                        "Move the parts apart to see how they go together (amount in the panel)",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.explode = if v.explode > 0.0 { 0.0 } else { 0.6 };
+                    }
+                });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    if self.small(ui, false, Icon::Glyph("⇩"), "Export STL", "Save the assembly as an STL file (mm) for 3D printing or another CAD program") {
+                        self.export_stl(ui.ctx());
+                    }
+                });
+            });
+        });
+        panel(ui, "Turn and place", |ui| {
+            let picked = on && !self.chosen_parts().is_empty();
+            ui.add_enabled_ui(picked, |ui| {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for (axis, name) in ["X", "Y", "Z"].iter().enumerate() {
+                        if self.small(ui, false, Icon::Glyph("↻"), &format!("Turn {name}"), &format!("Turn the selected parts 90° about the {name} axis, each around its middle")) {
+                            self.turn_parts(axis, 90.0);
+                        }
+                    }
+                });
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    if self.small(ui, false, Icon::Glyph("▭"), "Lay flat", "Lay the selected parts flat on the floor") {
+                        self.lay_flat_parts();
+                    }
+                    if self.small(ui, false, Icon::Glyph("⤓"), "On floor", "Lower or raise the selected parts onto the floor") {
+                        self.drop_parts();
+                    }
+                });
+            });
+        });
+    }
+}

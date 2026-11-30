@@ -305,7 +305,11 @@ impl App {
                 ui.label(RichText::new(format!("{:>8.2}, {:>8.2}", p[0], p[1])).monospace());
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let text = if self.message.is_empty() { self.tool.hint(self.draft.len()).to_string() } else { self.message.clone() };
+                let text = match () {
+                    _ if !self.message.is_empty() => self.message.clone(),
+                    _ if self.three_d.is_some() => "3D view: click a part to change it in the panel on the right. 3D view again goes back to the drawing.".into(),
+                    _ => self.tool.hint(self.draft.len()).to_string(),
+                };
                 ui.add(egui::Label::new(RichText::new(text).weak()).truncate());
             });
         });

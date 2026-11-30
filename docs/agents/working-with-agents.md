@@ -7,7 +7,7 @@ your desk: it can draw, change and check things, and you see each change live.
 
 Everything you can do in the window has an MCP tool: drawing shapes and text, the editing tools
 (fillet, offset, boolean, arrays, trim, …), layers, constraints and parameters, machines and
-materials, preview and check, import and export. It can also render a picture of the drawing to look
+materials, preview and check, import and export, and the [3D assembly](../guide/3d-assembly). It can also render a picture of the drawing to look
 at its own work. The full list is in the [MCP tool reference](./mcp-tools).
 
 Try asking things like:
@@ -16,6 +16,7 @@ Try asking things like:
 - "Make the selected shapes 20 % smaller and put them on the score layer."
 - "Set up the M2 with the 20 W laser and my birch plywood, then check if the design is ready."
 - "Add my test results to the library: 3 mm acrylic cuts at 100 % and 4 mm/s."
+- "Put these five panels together as a box in 3D and show me it from the front."
 
 ## Ground rules the agent follows
 

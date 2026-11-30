@@ -1,0 +1,970 @@
+//! Drawing the 3D assembly: a small software rasterizer with a depth buffer. The editor's 3D view
+//! and the `export_3d_png` tool both use it, so what an agent looks at is what the person sees, and
+//! it needs no graphics card. Faces are shaded flat; outline edges, engraving and scored lines are
+//! drawn on top, a grid lies on the floor (z = 0).
+
+use crate::library::Library;
+use crate::model::State;
+use crate::model::assembly::{Solid, SolidKey, V3};
+use crate::model::preview::{colour_palette, sheet_palette};
+use std::collections::HashMap;
+
+/// Where the assembly is looked at from. Z is up; `yaw` turns around it (0 = from the front, the
+/// -Y side; 90 = from the right, +X), `pitch` is the angle above the floor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub target: V3,
+    pub yaw: f64,
+    pub pitch: f64,
+    pub distance: f64,
+    /// Parallel projection (no perspective): sizes do not shrink with distance.
+    pub ortho: bool,
+}
+
+/// Vertical field of view, degrees.
+const FOV: f64 = 35.0;
+/// The named views: (name, yaw, pitch).
+pub const VIEWS: [(&str, f64, f64); 7] = [
+    ("iso", 35.0, 28.0),
+    ("front", 0.0, 0.0),
+    ("back", 180.0, 0.0),
+    ("left", -90.0, 0.0),
+    ("right", 90.0, 0.0),
+    ("top", 0.0, 90.0),
+    ("bottom", 0.0, -90.0),
+];
+
+impl Camera {
+    /// A camera looking from (`yaw`, `pitch`) that shows all of `bounds` in a `w` × `h` image.
+    pub fn fit(
+        bounds: Option<[V3; 2]>,
+        yaw: f64,
+        pitch: f64,
+        w: f64,
+        h: f64,
+        ortho: bool,
+    ) -> Camera {
+        let [lo, hi] = bounds.unwrap_or([[0.0; 3], [100.0, 100.0, 10.0]]);
+        let target = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+        let mut cam = Camera {
+            target,
+            yaw,
+            pitch,
+            distance: 1.0,
+            ortho,
+        };
+        // Fit the box's corners as seen from this direction, with a margin.
+        let (r, u, _) = cam.basis();
+        let corners: Vec<V3> = (0..8)
+            .map(|k| {
+                [
+                    if k & 1 == 0 { lo[0] } else { hi[0] },
+                    if k & 2 == 0 { lo[1] } else { hi[1] },
+                    if k & 4 == 0 { lo[2] } else { hi[2] },
+                ]
+            })
+            .collect();
+        let half_w = corners
+            .iter()
+            .map(|c| dot(sub(*c, target), r).abs())
+            .fold(1.0, f64::max);
+        let half_h = corners
+            .iter()
+            .map(|c| dot(sub(*c, target), u).abs())
+            .fold(1.0, f64::max);
+        let radius = corners
+            .iter()
+            .map(|c| len(sub(*c, target)))
+            .fold(1.0, f64::max);
+        let tan = (FOV.to_radians() / 2.0).tan();
+        let aspect = (w / h.max(1.0)).max(1e-3);
+        let need = (half_h / tan).max(half_w / (tan * aspect));
+        cam.distance = need * 1.15 + radius;
+        cam
+    }
+
+    /// Unit vectors right, up and forward (into the screen).
+    pub fn basis(&self) -> (V3, V3, V3) {
+        let p = self.pitch.clamp(-89.9, 89.9).to_radians();
+        let y = self.yaw.to_radians();
+        let back = [p.cos() * y.sin(), -p.cos() * y.cos(), p.sin()];
+        let f = [-back[0], -back[1], -back[2]];
+        let r = norm(cross(f, [0.0, 0.0, 1.0]));
+        let u = cross(r, f);
+        (r, u, f)
+    }
+
+    pub fn eye(&self) -> V3 {
+        let (_, _, f) = self.basis();
+        [0, 1, 2].map(|k| self.target[k] - f[k] * self.distance)
+    }
+
+    /// Pixels per mm at the target, for an image `h` pixels high.
+    pub fn scale(&self, h: f64) -> f64 {
+        h / 2.0 / ((FOV.to_radians() / 2.0).tan() * self.distance)
+    }
+}
+
+/// Screen position and depth of world points, for one camera and image size.
+pub struct Projector {
+    eye: V3,
+    r: V3,
+    u: V3,
+    f: V3,
+    cx: f64,
+    cy: f64,
+    focal: f64,
+    ortho: Option<f64>,
+}
+
+/// Points closer than this to the eye are not drawn (mm).
+const NEAR: f64 = 1.0;
+
+impl Projector {
+    pub fn new(cam: &Camera, w: f64, h: f64) -> Self {
+        let (r, u, f) = cam.basis();
+        let focal = h / 2.0 / (FOV.to_radians() / 2.0).tan();
+        Self {
+            eye: cam.eye(),
+            r,
+            u,
+            f,
+            cx: w / 2.0,
+            cy: h / 2.0,
+            focal,
+            ortho: cam.ortho.then(|| cam.scale(h)),
+        }
+    }
+
+    /// [x px, y px, depth mm]; None behind the eye.
+    pub fn project(&self, p: V3) -> Option<[f64; 3]> {
+        let v = sub(p, self.eye);
+        let (x, y, z) = (dot(v, self.r), dot(v, self.u), dot(v, self.f));
+        if let Some(s) = self.ortho {
+            return Some([self.cx + x * s, self.cy - y * s, z]);
+        }
+        (z > NEAR).then(|| {
+            [
+                self.cx + x / z * self.focal,
+                self.cy - y / z * self.focal,
+                z,
+            ]
+        })
+    }
+
+    /// The world direction of an axis as a 2D screen direction (for the axes sign).
+    pub fn direction(&self, d: V3) -> [f64; 2] {
+        [dot(d, self.r), -dot(d, self.u)]
+    }
+
+    /// The world point on the level plane z = `z0` under screen point (x, y); None when the ray misses it.
+    pub fn floor_point(&self, x: f64, y: f64, z0: f64) -> Option<V3> {
+        let (origin, dir) = self.ray(x, y);
+        if dir[2].abs() < 1e-9 {
+            return None;
+        }
+        let t = (z0 - origin[2]) / dir[2];
+        (t > 0.0).then(|| [0, 1, 2].map(|k| origin[k] + dir[k] * t))
+    }
+
+    /// The ray through screen point (x, y): where it starts and its unit direction.
+    pub fn ray(&self, x: f64, y: f64) -> (V3, V3) {
+        let (dx, dy) = (x - self.cx, self.cy - y);
+        match self.ortho {
+            Some(s) => (
+                [0, 1, 2].map(|k| self.eye[k] + self.r[k] * dx / s + self.u[k] * dy / s),
+                self.f,
+            ),
+            None => (
+                self.eye,
+                norm([0, 1, 2].map(|k| {
+                    self.f[k] + self.r[k] * dx / self.focal + self.u[k] * dy / self.focal
+                })),
+            ),
+        }
+    }
+}
+
+/// What a part is drawn with.
+#[derive(Clone, Copy, Debug)]
+pub struct Colours {
+    pub face: [u8; 3],
+    pub edge: [u8; 3],
+    pub burn: [u8; 3],
+    pub score: [u8; 3],
+}
+
+/// The parts' geometry and colours, built once per document change. Each part's own shape is
+/// kept between changes, so moving or turning parts only places them again.
+#[derive(Default)]
+pub struct Scene {
+    pub parts: Vec<(Solid, Colours)>,
+    pub bounds: Option<[V3; 2]>,
+    /// Each part's label ("#id name"), by part id.
+    pub names: HashMap<u64, String>,
+    /// Boxes drawn in red over everything (interference found by the check).
+    pub alerts: Vec<[V3; 2]>,
+    /// Parts tinted red (they interfere).
+    pub warn: Vec<u64>,
+    local: HashMap<u64, (SolidKey, Solid)>,
+}
+
+impl Scene {
+    pub fn new(s: &State, lib: &Library) -> Scene {
+        let mut scene = Scene::default();
+        scene.update(s, lib);
+        scene
+    }
+
+    /// Follow the document: rebuild the parts whose shape changed, place them all again.
+    pub fn update(&mut self, s: &State, lib: &Library) {
+        let material = s.material.as_deref().and_then(|id| lib.material(id));
+        self.local.retain(|id, _| s.part(*id).is_some());
+        let mut parts = Vec::with_capacity(s.parts.len());
+        for p in &s.parts {
+            let key = s.solid_key(p, lib);
+            if self.local.get(&p.id).is_none_or(|(k, _)| *k != key) {
+                self.local.insert(p.id, (key, s.local_solid(p, lib)));
+            }
+            let pal = p
+                .color
+                .map_or_else(|| sheet_palette(material, true), colour_palette);
+            let burn = material
+                .and_then(|m| m.burn_colour)
+                .filter(|_| p.color.is_none())
+                .unwrap_or(pal.burn);
+            let edge = pal.sheet.map(|v| (v as f64 * 0.35) as u8);
+            parts.push((
+                self.local[&p.id].1.placed(p),
+                Colours {
+                    face: pal.sheet,
+                    edge,
+                    burn,
+                    score: pal.score,
+                },
+            ));
+        }
+        self.parts = parts;
+        self.bounds = s.assembly_bounds(lib);
+        self.names = s
+            .parts
+            .iter()
+            .map(|p| {
+                (
+                    p.id,
+                    if p.name.is_empty() {
+                        format!("#{}", p.id)
+                    } else {
+                        format!("#{} {}", p.id, p.name)
+                    },
+                )
+            })
+            .collect();
+    }
+
+    /// Show the interference `check` found: the parts tinted red, the overlaps boxed.
+    pub fn show_clashes(&mut self, report: &crate::model::assembly::Report) {
+        self.alerts = report.interference.iter().map(|c| c.region).collect();
+        self.warn = report
+            .interference
+            .iter()
+            .flat_map(|c| [c.a, c.b])
+            .collect();
+    }
+
+    /// A copy with every part moved away from the middle of the assembly, `factor` times its
+    /// distance from it (an exploded view; 0 = as assembled).
+    pub fn exploded(&self, factor: f64) -> Scene {
+        let Some([lo, hi]) = self.bounds else {
+            return self.copy();
+        };
+        let mid = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+        let mut out = self.copy();
+        for (solid, _) in &mut out.parts {
+            let Some([a, b]) = solid_bounds(solid) else {
+                continue;
+            };
+            let d = [0, 1, 2].map(|k| ((a[k] + b[k]) / 2.0 - mid[k]) * factor);
+            let shift = |p: &mut V3| (0..3).for_each(|k| p[k] += d[k]);
+            solid
+                .faces
+                .iter_mut()
+                .chain(solid.marks.iter_mut())
+                .flatten()
+                .for_each(shift);
+            solid
+                .edges
+                .iter_mut()
+                .chain(solid.scores.iter_mut())
+                .flatten()
+                .for_each(shift);
+        }
+        out.bounds = out
+            .parts
+            .iter()
+            .filter_map(|(s, _)| solid_bounds(s))
+            .reduce(|a, b| {
+                [
+                    [0, 1, 2].map(|k| a[0][k].min(b[0][k])),
+                    [0, 1, 2].map(|k| a[1][k].max(b[1][k])),
+                ]
+            })
+            .or(self.bounds);
+        out
+    }
+
+    /// A copy cut open: everything with coordinate `axis` (0 = x, 1 = y, 2 = z) beyond `at` taken
+    /// away (`keep_above`: below it), to look inside.
+    pub fn sectioned(&self, axis: usize, at: f64, keep_above: bool) -> Scene {
+        let side = |p: &V3| {
+            if keep_above {
+                p[axis] - at
+            } else {
+                at - p[axis]
+            }
+        };
+        let mut out = self.copy();
+        for (solid, _) in &mut out.parts {
+            solid.faces = solid
+                .faces
+                .iter()
+                .flat_map(|t| clip_triangle(t, &side))
+                .collect();
+            solid.marks = solid
+                .marks
+                .iter()
+                .flat_map(|t| clip_triangle(t, &side))
+                .collect();
+            solid.edges = solid
+                .edges
+                .iter()
+                .filter_map(|l| clip_line(l, &side))
+                .collect();
+            solid.scores = solid
+                .scores
+                .iter()
+                .filter_map(|l| clip_line(l, &side))
+                .collect();
+        }
+        out
+    }
+
+    fn copy(&self) -> Scene {
+        Scene {
+            parts: self.parts.clone(),
+            bounds: self.bounds,
+            names: self.names.clone(),
+            alerts: self.alerts.clone(),
+            warn: self.warn.clone(),
+            local: HashMap::new(),
+        }
+    }
+}
+
+/// The box around a solid's faces.
+fn solid_bounds(s: &Solid) -> Option<[V3; 2]> {
+    (!s.faces.is_empty()).then(|| crate::model::assembly::bounds(s.faces.iter().flatten().copied()))
+}
+
+/// The part of a triangle where `side` ≥ 0, as triangles (Sutherland–Hodgman against one plane).
+fn clip_triangle(t: &[V3; 3], side: &impl Fn(&V3) -> f64) -> Vec<[V3; 3]> {
+    let d = t.each_ref().map(side);
+    let mut poly: Vec<V3> = Vec::with_capacity(4);
+    for k in 0..3 {
+        let (a, b, da, db) = (t[k], t[(k + 1) % 3], d[k], d[(k + 1) % 3]);
+        if da >= 0.0 {
+            poly.push(a);
+        }
+        if (da >= 0.0) != (db >= 0.0) {
+            let f = da / (da - db);
+            poly.push([0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * f));
+        }
+    }
+    (1..poly.len().saturating_sub(1))
+        .map(|k| [poly[0], poly[k], poly[k + 1]])
+        .collect()
+}
+
+fn clip_line(l: &[V3; 2], side: &impl Fn(&V3) -> f64) -> Option<[V3; 2]> {
+    let (da, db) = (side(&l[0]), side(&l[1]));
+    let cut = |f: f64| [0, 1, 2].map(|i| l[0][i] + (l[1][i] - l[0][i]) * f);
+    match (da >= 0.0, db >= 0.0) {
+        (true, true) => Some(*l),
+        (false, false) => None,
+        (true, false) => Some([l[0], cut(da / (da - db))]),
+        (false, true) => Some([cut(da / (da - db)), l[1]]),
+    }
+}
+
+/// A rendered picture: RGBA pixels and, per pixel, the id of the part drawn there (0 = none).
+pub struct Frame {
+    pub rgba: Vec<u8>,
+    pub ids: Vec<u64>,
+}
+
+/// How the picture looks around the parts.
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    pub background: [u8; 3],
+    pub grid: [u8; 3],
+    /// Tint for the selected part.
+    pub accent: [u8; 3],
+    /// Write each part's label ("#id name") on it.
+    pub labels: bool,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Look {
+            background: [238, 238, 236],
+            grid: [214, 214, 210],
+            accent: [40, 110, 230],
+            labels: false,
+        }
+    }
+}
+
+/// Draw `scene` from `cam` into a `w` × `h` picture, `ss` samples per pixel side (antialiasing).
+pub fn render(
+    scene: &Scene,
+    cam: &Camera,
+    w: usize,
+    h: usize,
+    ss: usize,
+    selected: &[u64],
+    look: &Look,
+) -> Frame {
+    let ss = ss.max(1);
+    let (bw, bh) = (w * ss, h * ss);
+    let mut r = Raster::new(bw, bh, look.background);
+    let pr = Projector::new(cam, bw as f64, bh as f64);
+    let (_, _, fwd) = cam.basis();
+    // A key light from above and to the left, plus a little light from the eye.
+    let (cr, cu, _) = cam.basis();
+    let key =
+        norm([0, 1, 2].map(|k| -cr[k] * 0.35 + cu[k] * 0.5 - fwd[k] * 0.3 + [0.0, 0.0, 0.6][k]));
+    let line_w = ss as f64;
+
+    floor_grid(&mut r, &pr, scene.bounds, look.grid, line_w);
+    for (solid, c) in &scene.parts {
+        let chosen = selected.contains(&solid.part);
+        let warned = scene.warn.contains(&solid.part);
+        let tint = |rgb: [u8; 3], t: f64| match () {
+            _ if chosen => mix(rgb, look.accent, t),
+            _ if warned => mix(rgb, ALERT, t * 1.5),
+            _ => rgb,
+        };
+        for tri in &solid.faces {
+            let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+            let light = 0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs();
+            let rgb = tint(c.face, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
+            r.triangle(&pr, tri, rgb, solid.part, 0.0);
+        }
+        for tri in &solid.marks {
+            r.triangle(&pr, tri, tint(c.burn, 0.2), solid.part, 2e-4);
+        }
+        for l in &solid.scores {
+            r.line(&pr, l, tint(c.score, 0.2), line_w, 1e-3);
+        }
+        let edge = if chosen { look.accent } else { c.edge };
+        for l in &solid.edges {
+            r.line(&pr, l, edge, line_w, 1e-3);
+        }
+    }
+    // Overlaps show through everything.
+    for [lo, hi] in &scene.alerts {
+        let c = |k: usize| {
+            [
+                if k & 1 == 0 { lo[0] } else { hi[0] },
+                if k & 2 == 0 { lo[1] } else { hi[1] },
+                if k & 4 == 0 { lo[2] } else { hi[2] },
+            ]
+        };
+        for (a, b) in [
+            (0, 1),
+            (2, 3),
+            (4, 5),
+            (6, 7),
+            (0, 2),
+            (1, 3),
+            (4, 6),
+            (5, 7),
+            (0, 4),
+            (1, 5),
+            (2, 6),
+            (3, 7),
+        ] {
+            r.line(&pr, &[c(a), c(b)], ALERT, line_w * 2.0, 1.0);
+        }
+    }
+    if look.labels {
+        for (solid, _) in &scene.parts {
+            let (Some([a, b]), Some(name)) = (solid_bounds(solid), scene.names.get(&solid.part))
+            else {
+                continue;
+            };
+            if let Some(at) = pr.project([0, 1, 2].map(|k| (a[k] + b[k]) / 2.0)) {
+                r.label([at[0], at[1]], name, 13.0 * ss as f64, look.background);
+            }
+        }
+    }
+    r.finish(w, h, ss)
+}
+
+/// The colour of interference.
+const ALERT: [u8; 3] = [220, 40, 40];
+
+/// Grid lines on the floor every 10 mm (100 mm lines darker), around the parts.
+fn floor_grid(r: &mut Raster, pr: &Projector, b: Option<[V3; 2]>, rgb: [u8; 3], w: f64) {
+    let [lo, hi] = b.unwrap_or([[0.0; 3], [100.0, 100.0, 0.0]]);
+    let pad = ((hi[0] - lo[0]).max(hi[1] - lo[1]) * 0.25).max(20.0);
+    let step = 10.0;
+    let (x0, x1) = (
+        ((lo[0] - pad) / step).floor() * step,
+        ((hi[0] + pad) / step).ceil() * step,
+    );
+    let (y0, y1) = (
+        ((lo[1] - pad) / step).floor() * step,
+        ((hi[1] + pad) / step).ceil() * step,
+    );
+    let strong = rgb.map(|v| v.saturating_sub(22));
+    let mut x = x0;
+    while x <= x1 + 1e-9 {
+        let c = if (x / 100.0).round() * 100.0 == x {
+            strong
+        } else {
+            rgb
+        };
+        r.line(pr, &[[x, y0, 0.0], [x, y1, 0.0]], c, w * 0.75, 1e-3);
+        x += step;
+    }
+    let mut y = y0;
+    while y <= y1 + 1e-9 {
+        let c = if (y / 100.0).round() * 100.0 == y {
+            strong
+        } else {
+            rgb
+        };
+        r.line(pr, &[[x0, y, 0.0], [x1, y, 0.0]], c, w * 0.75, 1e-3);
+        y += step;
+    }
+}
+
+/// The colour, depth and part id buffers.
+struct Raster {
+    w: usize,
+    h: usize,
+    rgb: Vec<[u8; 3]>,
+    depth: Vec<f32>,
+    ids: Vec<u64>,
+    /// Depth is interpolated as 1/z (perspective) or z (parallel).
+    perspective: bool,
+}
+
+impl Raster {
+    fn new(w: usize, h: usize, bg: [u8; 3]) -> Self {
+        Raster {
+            w,
+            h,
+            rgb: vec![bg; w * h],
+            depth: vec![f32::INFINITY; w * h],
+            ids: vec![0; w * h],
+            perspective: true,
+        }
+    }
+
+    /// Fill a triangle where it is nearer than what is there. `bias` pulls it toward the eye
+    /// (a fraction of its depth), so marks on a face win over the face.
+    fn triangle(&mut self, pr: &Projector, tri: &[V3; 3], rgb: [u8; 3], id: u64, bias: f64) {
+        self.perspective = pr.ortho.is_none();
+        let (Some(a), Some(b), Some(c)) =
+            (pr.project(tri[0]), pr.project(tri[1]), pr.project(tri[2]))
+        else {
+            return;
+        };
+        let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        if area.abs() < 1e-12 {
+            return;
+        }
+        let x0 = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
+        let x1 = (a[0].max(b[0]).max(c[0]).ceil() as isize).min(self.w as isize - 1);
+        let y0 = a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize;
+        let y1 = (a[1].max(b[1]).max(c[1]).ceil() as isize).min(self.h as isize - 1);
+        if x1 < 0 || y1 < 0 {
+            return;
+        }
+        let q = |p: [f64; 3]| if self.perspective { 1.0 / p[2] } else { p[2] };
+        let (qa, qb, qc) = (q(a), q(b), q(c));
+        let k = 1.0 - bias;
+        for y in y0..=y1 as usize {
+            let py = y as f64 + 0.5;
+            for x in x0..=x1 as usize {
+                let px = x as f64 + 0.5;
+                let wa = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area;
+                let wb = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
+                let wc = 1.0 - wa - wb;
+                if wa < 0.0 || wb < 0.0 || wc < 0.0 {
+                    continue;
+                }
+                let qi = wa * qa + wb * qb + wc * qc;
+                let z = if self.perspective { 1.0 / qi } else { qi } * k;
+                let i = y * self.w + x;
+                if (z as f32) < self.depth[i] {
+                    self.depth[i] = z as f32;
+                    self.rgb[i] = rgb;
+                    self.ids[i] = id;
+                }
+            }
+        }
+    }
+
+    /// Draw a line `width` px wide where it is not behind a face (with a depth `bias` toward the eye).
+    fn line(&mut self, pr: &Projector, l: &[V3; 2], rgb: [u8; 3], width: f64, bias: f64) {
+        self.perspective = pr.ortho.is_none();
+        let (Some(a), Some(b)) = (pr.project(l[0]), pr.project(l[1])) else {
+            return;
+        };
+        let steps = ((b[0] - a[0]).abs().max((b[1] - a[1]).abs()).ceil() as usize).clamp(1, 20_000);
+        let half = ((width - 1.0) / 2.0).max(0.0);
+        let (lo, hi) = (-(half.floor() as isize), half.ceil() as isize);
+        let q = |p: [f64; 3]| if self.perspective { 1.0 / p[2] } else { p[2] };
+        let (qa, qb) = (q(a), q(b));
+        for s in 0..=steps {
+            let t = s as f64 / steps as f64;
+            let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+            let qi = qa + (qb - qa) * t;
+            let z = (if self.perspective { 1.0 / qi } else { qi }) * (1.0 - bias);
+            for dy in lo..=hi {
+                for dx in lo..=hi {
+                    let (px, py) = (x.floor() as isize + dx, y.floor() as isize + dy);
+                    if px < 0 || py < 0 || px >= self.w as isize || py >= self.h as isize {
+                        continue;
+                    }
+                    let i = py as usize * self.w + px as usize;
+                    if (z as f32) <= self.depth[i] {
+                        self.rgb[i] = rgb;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fill a screen triangle over everything (no depth test).
+    fn fill2d(&mut self, t: [[f64; 2]; 3], rgb: [u8; 3]) {
+        let [a, b, c] = t;
+        let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+        if area.abs() < 1e-12 {
+            return;
+        }
+        let x0 = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
+        let y0 = a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize;
+        let x1 = (a[0].max(b[0]).max(c[0]).ceil() as isize).min(self.w as isize - 1);
+        let y1 = (a[1].max(b[1]).max(c[1]).ceil() as isize).min(self.h as isize - 1);
+        if x1 < 0 || y1 < 0 {
+            return;
+        }
+        for y in y0..=y1 as usize {
+            for x in x0..=x1 as usize {
+                let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
+                let wa = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area;
+                let wb = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
+                if wa >= 0.0 && wb >= 0.0 && wa + wb <= 1.0 {
+                    self.rgb[y * self.w + x] = rgb;
+                }
+            }
+        }
+    }
+
+    /// Write `text` `size` px high, centred on `at`, on a plate of colour `plate`.
+    fn label(&mut self, at: [f64; 2], text: &str, size: f64, plate: [u8; 3]) {
+        use crate::model::text;
+        let g = text::glyphs(&text::Style {
+            text,
+            font: text::DEFAULT_FONT,
+            size: size.to_bits(),
+            bold: true,
+            italic: false,
+        });
+        let Some([gx, gy, gw, gh]) = g.bbox else {
+            return;
+        };
+        let (ox, oy) = (at[0] - gx - gw / 2.0, at[1] - gy - gh / 2.0);
+        let pad = size * 0.3;
+        let (l, t, r, b) = (
+            at[0] - gw / 2.0 - pad,
+            at[1] - gh / 2.0 - pad,
+            at[0] + gw / 2.0 + pad,
+            at[1] + gh / 2.0 + pad,
+        );
+        let ink = if plate.iter().map(|v| *v as u32).sum::<u32>() > 380 {
+            [30, 30, 30]
+        } else {
+            [235, 235, 235]
+        };
+        self.fill2d([[l, t], [r, t], [r, b]], plate);
+        self.fill2d([[l, t], [r, b], [l, b]], plate);
+        let outline: Vec<Vec<crate::model::Point>> =
+            g.contours.iter().map(|c| c.flatten(size / 200.0)).collect();
+        if let Some((v, idx)) = crate::model::geom::tessellate(&outline) {
+            for tri in idx.chunks(3) {
+                let p = |k: usize| {
+                    [
+                        v[tri[k] as usize][0] as f64 + ox,
+                        v[tri[k] as usize][1] as f64 + oy,
+                    ]
+                };
+                self.fill2d([p(0), p(1), p(2)], ink);
+            }
+        }
+    }
+
+    /// Average `ss` × `ss` samples into each pixel.
+    fn finish(self, w: usize, h: usize, ss: usize) -> Frame {
+        let mut rgba = Vec::with_capacity(w * h * 4);
+        let mut ids = Vec::with_capacity(w * h);
+        let n = (ss * ss) as u32;
+        for y in 0..h {
+            for x in 0..w {
+                let mut sum = [0u32; 3];
+                for sy in 0..ss {
+                    for sx in 0..ss {
+                        let p = self.rgb[(y * ss + sy) * self.w + x * ss + sx];
+                        (0..3).for_each(|k| sum[k] += p[k] as u32);
+                    }
+                }
+                rgba.extend(sum.map(|v| (v / n) as u8));
+                rgba.push(255);
+                ids.push(self.ids[(y * ss + ss / 2) * self.w + x * ss + ss / 2]);
+            }
+        }
+        Frame { rgba, ids }
+    }
+}
+
+/// What `png` draws and from where.
+#[derive(Clone, Debug)]
+pub struct Shot {
+    pub yaw: f64,
+    pub pitch: f64,
+    pub ortho: bool,
+    pub size: [usize; 2],
+    pub highlight: Vec<u64>,
+    pub labels: bool,
+    /// Exploded view: parts moved apart by this times their distance from the middle (0 = none).
+    pub explode: f64,
+    /// Cut open: (axis 0/1/2, at mm, keep the side above instead of below).
+    pub section: Option<(usize, f64, bool)>,
+    /// Run the interference check and show what it finds in red.
+    pub clashes: bool,
+}
+
+impl Default for Shot {
+    fn default() -> Self {
+        let (_, yaw, pitch) = VIEWS[0];
+        Shot {
+            yaw,
+            pitch,
+            ortho: false,
+            size: [1024, 768],
+            highlight: Vec::new(),
+            labels: false,
+            explode: 0.0,
+            section: None,
+            clashes: false,
+        }
+    }
+}
+
+/// The assembly as a PNG.
+pub fn png(s: &State, lib: &Library, shot: &Shot) -> anyhow::Result<Vec<u8>> {
+    let [w, h] = shot.size;
+    anyhow::ensure!(
+        (16..=4096).contains(&w) && (16..=4096).contains(&h),
+        "width and height must be 16 to 4096 pixels"
+    );
+    let mut scene = Scene::new(s, lib);
+    if shot.clashes {
+        scene.show_clashes(&s.check_assembly(lib));
+    }
+    if shot.explode != 0.0 {
+        scene = scene.exploded(shot.explode);
+    }
+    // The camera fits the whole assembly, so a section keeps the same framing as without it.
+    let cam = Camera::fit(
+        scene.bounds,
+        shot.yaw,
+        shot.pitch,
+        w as f64,
+        h as f64,
+        shot.ortho,
+    );
+    if let Some((axis, at, above)) = shot.section {
+        scene = scene.sectioned(axis, at, above);
+    }
+    let look = Look {
+        labels: shot.labels,
+        ..Look::default()
+    };
+    let f = render(&scene, &cam, w, h, 2, &shot.highlight, &look);
+    let img = image::RgbaImage::from_raw(w as u32, h as u32, f.rgba)
+        .ok_or_else(|| anyhow::anyhow!("bad image size"))?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    img.write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner())
+}
+
+fn mix(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {
+    [0, 1, 2].map(|k| (a[k] as f64 + (b[k] as f64 - a[k] as f64) * t).round() as u8)
+}
+
+fn sub(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn dot(a: V3, b: V3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn cross(a: V3, b: V3) -> V3 {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn len(a: V3) -> f64 {
+    dot(a, a).sqrt()
+}
+
+fn norm(a: V3) -> V3 {
+    let l = len(a);
+    if l < 1e-12 {
+        [0.0, 0.0, 0.0]
+    } else {
+        a.map(|v| v / l)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Contour, Document, Op, Shape};
+
+    fn panel_doc() -> (Document, u64) {
+        let lib = Library::default();
+        let mut d = Document::new(200.0, 200.0);
+        let a = d.add(
+            "plate",
+            Op::Cut,
+            Shape::path(Contour::rect(0.0, 0.0, 60.0, 40.0, 0.0)),
+        );
+        let id = d.add_part("plate", vec![a], &lib).unwrap();
+        (d, id)
+    }
+
+    #[test]
+    fn the_part_is_drawn_where_the_camera_looks() {
+        let (d, id) = panel_doc();
+        let lib = Library::default();
+        let scene = Scene::new(&d.s, &lib);
+        let cam = Camera::fit(scene.bounds, 0.0, 90.0, 200.0, 200.0, true);
+        let f = render(&scene, &cam, 200, 200, 1, &[], &Look::default());
+        // From the top, the plate fills the middle and the corners show the background.
+        assert_eq!(f.ids[100 * 200 + 100], id);
+        assert_eq!(f.ids[0], 0);
+        assert_eq!(&f.rgba[..3], &Look::default().background);
+        let covered = f.ids.iter().filter(|i| **i == id).count() as f64 / (200.0 * 200.0);
+        // 60 × 40 mm seen from above, fitted with a margin: a good share of the picture, not all of it.
+        assert!((0.2..0.8).contains(&covered), "{covered}");
+        // Selected, it takes the accent tint.
+        let sel = render(&scene, &cam, 200, 200, 1, &[id], &Look::default());
+        assert_ne!(
+            sel.rgba[(100 * 200 + 100) * 4..][..3],
+            f.rgba[(100 * 200 + 100) * 4..][..3]
+        );
+    }
+
+    #[test]
+    fn a_kept_scene_follows_moves_and_edits() {
+        let (mut d, id) = panel_doc();
+        let lib = Library::default();
+        let mut scene = Scene::new(&d.s, &lib);
+        let same = |scene: &Scene, d: &Document| {
+            let fresh = Scene::new(&d.s, &lib);
+            scene.bounds == fresh.bounds
+                && scene
+                    .parts
+                    .iter()
+                    .zip(&fresh.parts)
+                    .all(|(a, b)| a.0.faces == b.0.faces && a.0.edges == b.0.edges)
+        };
+        d.s.part_mut(id).unwrap().rotation = [90.0, 0.0, 30.0];
+        d.s.part_mut(id).unwrap().position = [5.0, 6.0, 7.0];
+        scene.update(&d.s, &lib);
+        assert!(same(&scene, &d), "moved and turned");
+        let item = d.s.part(id).unwrap().items[0];
+        d.item_mut(item).unwrap().shape = Shape::path(Contour::rect(0.0, 0.0, 30.0, 30.0, 0.0));
+        scene.update(&d.s, &lib);
+        assert!(same(&scene, &d), "its shape changed");
+        d.s.part_mut(id).unwrap().thickness = Some(6.0);
+        scene.update(&d.s, &lib);
+        assert!(same(&scene, &d), "its thickness changed");
+        d.delete_parts(&[id]);
+        scene.update(&d.s, &lib);
+        assert!(scene.parts.is_empty() && scene.local.is_empty());
+    }
+
+    #[test]
+    fn png_of_every_view() {
+        let (d, _) = panel_doc();
+        let lib = Library::default();
+        for (_, yaw, pitch) in VIEWS {
+            let png = png(
+                &d.s,
+                &lib,
+                &Shot {
+                    yaw,
+                    pitch,
+                    size: [64, 48],
+                    labels: true,
+                    explode: 0.5,
+                    section: Some((0, 30.0, false)),
+                    clashes: true,
+                    ..Shot::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(&png[1..4], b"PNG");
+        }
+        assert!(
+            png(
+                &d.s,
+                &lib,
+                &Shot {
+                    size: [8, 8],
+                    ..Shot::default()
+                }
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn floor_point_inverts_the_projection() {
+        for ortho in [false, true] {
+            let cam = Camera {
+                target: [10.0, 20.0, 0.0],
+                yaw: 30.0,
+                pitch: 40.0,
+                distance: 300.0,
+                ortho,
+            };
+            let pr = Projector::new(&cam, 400.0, 300.0);
+            let p = [35.0, -12.0, 0.0];
+            let [x, y, _] = pr.project(p).unwrap();
+            let back = pr.floor_point(x, y, 0.0).unwrap();
+            assert!((0..3).all(|k| (back[k] - p[k]).abs() < 1e-6), "{back:?}");
+        }
+    }
+}

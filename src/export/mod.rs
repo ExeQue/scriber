@@ -3,6 +3,8 @@
 pub mod image;
 mod png;
 mod preview;
+pub mod render3d;
+pub mod stl;
 pub(crate) mod svg;
 pub mod xs;
 pub mod xs_import;

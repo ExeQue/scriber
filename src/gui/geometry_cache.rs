@@ -4,9 +4,7 @@
 //! to the screen.
 
 use crate::model::{Item, Point, Shape};
-use lyon_tessellation::geom::point;
-use lyon_tessellation::path::Path;
-use lyon_tessellation::{BuffersBuilder, FillOptions, FillRule, FillTessellator, FillVertex, VertexBuffers};
+pub(super) use crate::model::geom::tessellate;
 use std::collections::HashMap;
 
 pub struct Geometry {
@@ -52,25 +50,6 @@ impl GeometryCache {
     pub fn retain(&mut self, ids: &[u64]) {
         self.items.retain(|id, _| ids.contains(id));
     }
-}
-
-/// Even-odd fill of closed polylines as triangles.
-pub(super) fn tessellate(polys: &[Vec<Point>]) -> Option<(Vec<[f32; 2]>, Vec<u32>)> {
-    let mut builder = Path::builder();
-    for poly in polys.iter().filter(|p| p.len() >= 3) {
-        builder.begin(point(poly[0][0] as f32, poly[0][1] as f32));
-        for p in &poly[1..] {
-            builder.line_to(point(p[0] as f32, p[1] as f32));
-        }
-        builder.end(true);
-    }
-    let path = builder.build();
-    let mut buffers: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
-    let options = FillOptions::default().with_fill_rule(FillRule::EvenOdd);
-    FillTessellator::new()
-        .tessellate_path(&path, &options, &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| v.position().to_array()))
-        .ok()?;
-    (!buffers.indices.is_empty()).then_some((buffers.vertices, buffers.indices))
 }
 
 #[cfg(test)]

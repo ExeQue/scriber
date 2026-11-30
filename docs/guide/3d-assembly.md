@@ -1,0 +1,114 @@
+# 3D assembly
+
+Most laser projects are flat parts that become something solid: a box, a lamp, a stand. The 3D
+view shows them put together, so you can check that the sides meet, the slots line up and the
+engraving faces the right way before you cut anything.
+
+![A box of five parts in the 3D view, with the front selected and its place in the parts panel](/screenshots/3d-assembly.webp)
+
+The drawing stays the place where you design. A **part** in 3D is made of shapes from the drawing:
+its cut outline, with the holes inside it, becomes a solid as thick as the material, and its
+engraving and scored lines show on its top face. Change the shapes in 2D and the part follows.
+
+## Make a part
+
+1. Select the shapes of one part on the canvas: its cut outline, holes, engraving and text.
+2. Choose **Add part** (3D tab, or the parts panel in the 3D view).
+
+The part appears in the 3D view, lying flat on the floor beside the other parts. Its thickness is
+the material's (Laser tab), or 3 mm when no material is chosen; give a part its own thickness in the
+panel. The same shapes can make several parts: the two equal sides of a box are one drawing used
+twice (or press **Duplicate**).
+
+Only cut shapes make the solid. When none of the selected shapes are on a cut layer, every closed
+shape is used instead. Images are not shown in 3D.
+
+## The 3D view
+
+**3D view** (3D tab, or View tab) shows the assembly in place of the canvas; press it again to go
+back to the drawing. The drawing and the assembly are saved together in the `.scrbr` file.
+
+| To | Do |
+|---|---|
+| Turn the view | Drag |
+| Pan | Right-drag or middle-drag |
+| Zoom | Mouse wheel |
+| Show every part | **Fit** or <kbd>Z</kbd> (or double-click the middle button) |
+| Look from a side | **Look from**: Iso, Front, Top, Right, Left, Back |
+| No perspective | **Parallel**: edges that are parallel stay parallel, good for checking fits |
+| Select a part | Click it (Shift+click adds or removes), or click it in the parts list |
+| Move a part | Drag a selected part: over the floor, or with the screen when you look from the side. Shift+drag moves it up and down. Moves go in whole millimetres. |
+| Edit its shapes | Double-click the part, or **Edit in 2D** |
+| Remove a part | <kbd>Del</kbd>; its shapes stay in the drawing |
+| Undo | <kbd>Ctrl</kbd>+<kbd>Z</kbd>, as in 2D: parts share the drawing's undo |
+
+The floor grid has 10 mm squares, with a darker line every 100 mm. The axes in the corner show
+which way X (red), Y (green) and Z (blue, up) point.
+
+## Place a part exactly
+
+Select one part to change it in the panel on the right:
+
+- **Position**: where the part's corner is, in mm. Z is the height above the floor.
+- **Rotation**: degrees about X, then Y, then Z. A part starts lying flat as it looks on the canvas
+  from above, with its corner at the bottom left of its outline. Rotation X 90° stands it up
+  facing the front.
+- **Turn 90°**: turns the part a quarter about the world X, Y or Z axis, around its own middle
+  (the 3D tab's **Turn and place** buttons do the same for every selected part).
+- **Lay flat** puts it back on the floor flat; **On floor** lowers or raises it until it stands on
+  the floor.
+- **Colour**: the material's colour, or one of its own to tell parts apart.
+- **Use 2D selection** makes the part of the shapes selected in the drawing instead.
+
+## Put parts together with mates
+
+Placing parts with numbers works, but it is quicker to say which faces meet, as with constraints in
+Inventor or mates in SolidWorks. A **mate** keeps holding when you move a part or change its shapes
+in 2D.
+
+1. Choose **Mate**, **Flush**, **Angle** or **Insert** (3D tab, **Constrain**, or the **Mates**
+   section of the panel).
+2. Click the face that stays. A dot and an arrow show the face under the pointer and which way it
+   faces.
+3. Click the face of the part to move. It turns and moves into place at once.
+
+| Mate | What it does |
+|---|---|
+| **Mate** | The faces touch, facing each other: a panel's edge standing on the base. |
+| **Flush** | The faces lie in one plane and face the same way: a panel's outside even with the base's edge. |
+| **Angle** | The faces stand at an angle (set it before you click, or change it in the list). |
+| **Insert** | Two round holes or outlines share an axis and meet: a peg in a hole. Click on the material next to the hole. |
+
+**Offset** leaves a gap between the faces (negative pushes one into the other). Usually three mates
+fix a panel: its bottom edge on the base's top (Mate), its outside even with the base's front edge
+(Flush), and its end even with the base's end (Flush).
+
+The first part is **grounded**: mates never move it. Tick **Grounded** in the part's panel for others
+that should stay put. A mate that cannot hold together with the others is refused; the status bar
+says why. The **Mates** list shows each mate with ✔ when it holds; change its offset or angle there,
+or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels picking faces.
+
+## Inspect the assembly
+
+- **Interference** (3D tab, **Inspect**, or **Check** in the panel) turns parts that cut into each
+  other red and draws a red box around each overlap, so a finger that is too long for its slot or two
+  panels in the same place show up before you cut. The panel lists the overlaps with their volume,
+  and parts that float in the air or go below the floor.
+- **Labels** writes each part's number and name on it.
+- **Explode** moves the parts apart from the middle, to see how they go together; set the amount
+  under **Show** in the panel.
+- **Section** (under **Show**) cuts the assembly open at a plane square to X, Y or Z, to see a tab
+  sitting in its slot.
+
+## Export
+
+**Export STL** (3D tab, **Inspect**) saves the assembly as an STL file in millimetres, for 3D
+printing or another CAD program. Engraving is left out; agents use `export_stl`.
+
+## With an agent
+
+Agents can build the assembly too (`add_part`, `update_part`, `list_parts`, `delete_parts`, mates
+with `add_mate`), check it (`check_assembly`, `measure_faces`) and look at it with `export_3d_png`
+(with labels, exploded, cut open or with interference in red), so you can ask: "Make a box of these
+five panels, check that the fingers fit and show it to me from the front." See
+[the MCP tool reference](../agents/mcp-tools).

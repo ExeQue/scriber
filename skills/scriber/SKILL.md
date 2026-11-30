@@ -153,6 +153,44 @@ To follow a review:
   cannot be undone: ask the person first, then say what was removed. Source items are read-only. A
   deleted built-in machine comes back with `restore_machine`.
 
+## 3D assembly
+
+The flat parts of a project can be put together in 3D, so the person sees the finished box or lamp
+before cutting. The drawing stays the source: a part refers to items, and editing them changes it.
+
+- `add_part` makes a part of items (empty = the selection): the cut outline with its holes becomes a
+  solid of the material's thickness (or `thickness`), engraving and scored lines show on its top
+  face. The same items may make several parts (two equal box sides).
+- **Frame**: a part starts lying flat as it looks on the canvas from above: x right, y **up** the
+  screen (2D y is flipped), origin at the bottom-left corner of its outline's bounding box, from
+  z = 0 to z = thickness. `rotation` [rx, ry, rz] turns it (degrees about X, then Y, then Z,
+  right-handed) around that origin, then `position` [x, y, z] moves it. World Z is up; the floor is
+  z = 0; the front is the -Y side.
+- `rotation: [90, 0, 0]` stands a panel up facing the front, its thickness toward -Y;
+  `[90, 0, 90]` stands it up facing the side (+X), its thickness toward +X.
+- **Make parts meet with numbers, not by eye**: `list_parts` (and every reply) gives each part's
+  `size` [w, h, thickness] and world `bounds` {min, max}; place the next part against those.
+- **Look at it**: `export_3d_png` (view `iso`, `front`, `top`, …; `ortho: true` for a parallel
+  projection that shows whether edges line up; `highlight` tints parts). Check from two views.
+- **Mates instead of numbers** (Inventor constraints / SolidWorks mates): `list_part_faces` names
+  faces: `{kind: top}` (the lasered side), `bottom`, `{kind: side, item, contour, segment}` (the wall
+  along straight segment k of a cut item, numbered as in 2D), `{kind: circle, item, contour}` (a
+  round hole or outline), each with world `point` and outward `normal`. `add_mate` with `a` (stays)
+  and `b` (its part moves): `mate` faces touch opposed, `flush` same plane same direction, `angle`
+  normals `angle` degrees apart, `insert` two circles coaxial (peg in hole). `offset` is a gap along
+  a's normal (negative = into it). The first part is grounded (`grounded` on add/update_part).
+  Three mates fix a panel standing on a base: its bottom edge `mate` the base's top, its outer face
+  `flush` with the base's front edge, its end `flush` with the base's end. A conflicting mate is
+  refused and nothing changes. Mates keep holding when parts or 2D shapes change; `list_mates`
+  reports any that do not (`holds`, `problem`).
+- **Inspect**: `check_assembly` after building: `interference` (overlap volume and region; finger
+  joints too long, two panels in one place), `contacts`, `floating`, below the floor,
+  mates that do not hold. `measure_faces` gives the angle and distance between two faces.
+  `export_3d_png` with `labels: true` (ids and names on parts), `clashes: true` (interference in
+  red), `explode: 0.5`, `section: {axis: "x", at: 50}` (cut open to see inside, e.g. a tab in its slot).
+- `export_stl` writes the assembly (or `parts`) as binary STL in mm.
+- Parts and mates are part of the shared undo, like items. Ask before deleting parts the person made.
+
 ## Recipes
 
 Coordinates below assume a material of at least 100 × 100 mm; adjust to `get_document`.
@@ -193,3 +231,16 @@ then `array_polar` with the hole's id, `count: 6`, `centre: [50, 50]` (count inc
 then `add_dimensional_constraint` with type `linear` on its top edge (`{kind: segment, item, segment: 0}`
 for a rectangle without corner radius) and name `width`. Later `set_parameter` with name `width`
 resizes it, and everything constrained to it follows.
+
+**A box in 3D** (100 × 60 mm and 53 mm high, 3 mm sheet, the sides between front and back): draw the
+panels (bottom 100 × 60, front/back 100 × 50, sides 54 × 50), then
+
+```json
+{"items": [<bottom>], "position": [0, 0, 0]}
+{"items": [<front>], "rotation": [90, 0, 0], "position": [0, 3, 3]}
+{"items": [<front>], "rotation": [90, 0, 0], "position": [0, 60, 3], "name": "back"}
+{"items": [<side>], "rotation": [90, 0, 90], "position": [0, 3, 3]}
+{"items": [<side>], "rotation": [90, 0, 90], "position": [97, 3, 3]}
+```
+
+as five `add_part` calls, then `export_3d_png` to look.

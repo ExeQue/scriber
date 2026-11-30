@@ -22,7 +22,8 @@ my-box.scrbr
 ```
 
 `document.json` holds the material size, notes, layers, items, constraints and parameters, groups,
-review comments, and the ids of the chosen machine, laser module and material (the settings
+the [3D assembly](../guide/3d-assembly)'s parts (`parts`: the item ids each is made of, its thickness,
+position and rotation), review comments, and the ids of the chosen machine, laser module and material (the settings
 themselves stay in the library). It carries a `format` number (now 2); a file from a newer Scriber
 is refused with a request to update, and older files are converted when opened.
 

@@ -272,6 +272,27 @@ pub fn rotate_point(p: Point, c: Point, deg: f64) -> Point {
     [c[0] + x * co - y * s, c[1] + x * s + y * co]
 }
 
+/// Even-odd fill of closed polylines as triangles: vertices and indices (the GUI's fills, the 3D faces).
+pub fn tessellate(polys: &[Vec<Point>]) -> Option<(Vec<[f32; 2]>, Vec<u32>)> {
+    use lyon_tessellation::geom::point;
+    use lyon_tessellation::{BuffersBuilder, FillOptions, FillRule, FillTessellator, FillVertex, VertexBuffers, path::Path};
+    let mut builder = Path::builder();
+    for poly in polys.iter().filter(|p| p.len() >= 3) {
+        builder.begin(point(poly[0][0] as f32, poly[0][1] as f32));
+        for p in &poly[1..] {
+            builder.line_to(point(p[0] as f32, p[1] as f32));
+        }
+        builder.end(true);
+    }
+    let path = builder.build();
+    let mut buffers: VertexBuffers<[f32; 2], u32> = VertexBuffers::new();
+    let options = FillOptions::default().with_fill_rule(FillRule::EvenOdd);
+    FillTessellator::new()
+        .tessellate_path(&path, &options, &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| v.position().to_array()))
+        .ok()?;
+    (!buffers.indices.is_empty()).then_some((buffers.vertices, buffers.indices))
+}
+
 pub fn union(boxes: &[BBox]) -> Option<BBox> {
     let first = boxes.first()?;
     let (mut x0, mut y0, mut x1, mut y1) = (first[0], first[1], first[0] + first[2], first[1] + first[3]);

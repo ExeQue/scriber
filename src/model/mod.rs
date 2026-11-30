@@ -2,6 +2,7 @@
 //! so they can do the same things and share one undo history.
 
 pub mod annotations;
+pub mod assembly;
 mod chain;
 pub mod clipboard;
 pub mod constraints;
@@ -80,11 +81,17 @@ pub struct State {
     /// Groups (GROUP): item ids that are picked together; an item is in at most one group.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<Vec<u64>>,
+    /// The 3D assembly's parts (see `assembly`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<assembly::Part>,
+    /// Constraints between the parts' faces (see `assembly::mates`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mates: Vec<assembly::Mate>,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { width: 300.0, height: 200.0, notes: String::new(), items: Vec::new(), layers: layer::defaults(), images: BTreeMap::new(), next_id: layer::defaults().len() as u64 + 1, constraints: Vec::new(), machine: None, laser: None, material: None, groups: Vec::new() }
+        Self { width: 300.0, height: 200.0, notes: String::new(), items: Vec::new(), layers: layer::defaults(), images: BTreeMap::new(), next_id: layer::defaults().len() as u64 + 1, constraints: Vec::new(), machine: None, laser: None, material: None, groups: Vec::new(), parts: Vec::new(), mates: Vec::new() }
     }
 }
 
@@ -239,6 +246,7 @@ impl Document {
         constraints::freeze_orphans(&mut self.s, &values);
         self.selection.retain(|id| !ids.contains(id));
         self.leave_groups(ids);
+        self.parts_forget(ids);
         // Drop images nothing points at any more (undo snapshots keep their own reference).
         let used: Vec<u64> = self.s.items.iter().filter_map(|i| if let Shape::Image { image, .. } = i.shape { Some(image) } else { None }).collect();
         self.s.images.retain(|id, _| used.contains(id));
@@ -302,6 +310,7 @@ impl Document {
             let nid = self.add_to(item.layer, &item.name, Shape::path(c.clone()));
             new.push(nid);
         }
+        self.parts_replace(id, &new);
         self.delete(&[id]);
         self.selection = new.clone();
         Ok(new)

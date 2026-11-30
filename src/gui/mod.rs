@@ -44,6 +44,7 @@ mod theme;
 mod tools;
 mod tracking;
 mod variant_icons;
+mod view3d;
 mod zoom;
 
 use crate::model::{Document, Op, Point, Shape, Shared, Transform, Workspace};
@@ -65,6 +66,7 @@ enum Want {
     ImportDxf,
     ImportXs,
     ExportSvg(u64),
+    ExportStl(u64),
     ExportDxf(u64),
     ExportPng(u64),
     ExportXs(u64),
@@ -198,6 +200,8 @@ struct App {
     space_panned: bool,
     /// Preview mode is on (see preview.rs).
     preview: Option<preview::Preview>,
+    /// The 3D view of the assembly is shown instead of the canvas (see view3d.rs).
+    three_d: Option<view3d::View3d>,
     /// The pre-flight check and its window.
     check: check_panel::Check,
     /// Shift is held (over the canvas): flips ORTHO while a command runs.
@@ -353,6 +357,7 @@ impl App {
             isolated: None,
             space_panned: false,
             preview: None,
+            three_d: None,
             check: check_panel::Check::default(),
             shift: false,
             popouts: popouts::Popouts::default(),
@@ -393,6 +398,7 @@ impl App {
             Want::ImportXs => self.open_xs(&path),
             Want::ExportDxf(id) => self.export_dxf_to(id, &path),
             Want::ExportSvg(id) => self.export_svg_to(id, &path),
+            Want::ExportStl(id) => self.export_stl_to(id, &path),
             Want::ExportPng(id) => self.export_png_to(id, &path),
             Want::ExportXs(id) => self.export_xs_to(id, &path),
         }
@@ -490,6 +496,19 @@ impl App {
         self.message = match std::fs::write(path, svg) {
             Ok(()) => format!("{} {}", "Exported", path.display()),
             Err(e) => format!("{}: {e}", "Export failed"),
+        };
+    }
+
+    pub(super) fn export_stl(&mut self, ctx: &egui::Context) {
+        self.dialog.save(ctx, Want::ExportStl(self.doc_id), rfd::FileDialog::new().add_filter("STL", &["stl"]).set_file_name("assembly.stl"));
+    }
+
+    fn export_stl_to(&mut self, id: u64, path: &Path) {
+        let Some(doc) = self.ws.get(id) else { return };
+        let out = export::stl::stl(&doc.lock().s, &crate::library::get().clone(), &[]);
+        self.message = match out.and_then(|b| Ok(std::fs::write(path, b)?)) {
+            Ok(()) => format!("Exported {}", path.display()),
+            Err(e) => format!("Export failed: {e}"),
         };
     }
 
@@ -702,20 +721,24 @@ impl eframe::App for App {
             self.confirm_close = true;
         }
 
-        let hover = ctx.pointer_hover_pos().filter(|p| self.canvas_rect.contains(*p));
+        let hover = ctx.pointer_hover_pos().filter(|p| self.three_d.is_none() && self.canvas_rect.contains(*p));
         let pointer = hover.map(|p| self.snap(self.s2w(p)));
 
-        // No editing in preview mode.
-        let editing = self.preview.is_none();
+        // No 2D editing in preview mode or in the 3D view.
+        let editing = self.preview.is_none() && self.three_d.is_none();
         egui::Panel::top("menu").show(ui, |ui| self.menu(ui));
         egui::Panel::top("ribbon").show(ui, |ui| self.ribbon(ui, editing));
         self.aid_keys(&ctx);
         self.dyn_keys(&ctx);
-        self.shortcut_keys(&ctx, editing);
+        if self.three_d.is_none() {
+            self.shortcut_keys(&ctx, editing);
+        }
         self.tab_keys(&ctx);
-        // The ribbon or a shortcut may have just toggled the preview.
-        let editing = self.preview.is_none();
-        if editing {
+        // The ribbon or a shortcut may have just toggled the preview or the 3D view.
+        let editing = self.preview.is_none() && self.three_d.is_none();
+        if self.three_d.is_some() {
+            self.keys_3d(&ctx);
+        } else if editing {
             self.keys(&ctx, pointer);
         }
         egui::Panel::bottom("status").show(ui, |ui| self.status_bar(ui, pointer));
@@ -723,16 +746,19 @@ impl eframe::App for App {
             egui::Panel::bottom("command").show(ui, |ui| self.command_line(ui));
         }
         egui::Panel::right("props").default_size(290.0).show(ui, |ui| {
+            if self.three_d.is_some() {
+                return self.assembly_panel(ui);
+            }
             ui.add_enabled_ui(editing, |ui| {
                 self.layers_panel(ui);
                 ui.separator();
                 self.comments_panel(ui);
                 self.properties(ui);
-            })
+            });
         });
         egui::CentralPanel::no_frame().show(ui, |ui| {
             egui::Panel::top("tabs").show(ui, |ui| self.tab_strip(ui));
-            self.canvas(ui)
+            if self.three_d.is_some() { self.view3d_canvas(ui) } else { self.canvas(ui) }
         });
         self.command_card(&ctx);
         self.dyn_cursor(&ctx);

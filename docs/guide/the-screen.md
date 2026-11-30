@@ -7,7 +7,7 @@
 
 ```
 ┌ File  Edit  AI agents  Help ───────────────────────────────────────────┐
-│ Home │ Annotate │ Parametric │ Arrange │ Laser │ View          (ribbon) │
+│ Home │ Annotate │ Parametric │ Arrange │ Laser │ View │ 3D     (ribbon) │
 │ [big buttons] [small buttons] ...                                      │
 ├─ tabs: box.scrbr • │ lid.scrbr │ + ─────────────────────┬──────────────┤
 │                                                       │ Layers       │
@@ -39,7 +39,8 @@ The ribbon under the menu bar holds every tool, grouped in tabs:
 | **Parametric** | Geometric constraints, locked sizes (Dimension and *More ▾*), Parameters |
 | **Arrange** | Stretch, join, explode, align, break, extend, lengthen, copy laser settings, group, show only selection, select similar, quick select |
 | **Laser** | Machine and material, export, Machines & materials… |
-| **View** | Zoom, Preview, toggles for the grid, guide lines, comments, measure on hover and the command line |
+| **View** | Zoom, Preview, 3D view, toggles for the grid, guide lines, comments, measure on hover and the command line |
+| **3D** | The [3D assembly](./3d-assembly): 3D view, where to look from, add, copy and remove parts, mates between faces, labels, interference, explode and STL export, turn and place them |
 
 ![The Laser tab of the ribbon: machine, laser and material pickers, the export buttons and Machines & materials](/screenshots/ribbon-laser.webp)
 
@@ -170,7 +171,7 @@ If you have used AutoCAD or DraftSight, most of this screen will feel familiar.
 
 | You know | In Scriber |
 |---|---|
-| Ribbon tabs | The ribbon above: Home, Annotate, Parametric, Arrange, Laser, View |
+| Ribbon tabs | The ribbon above: Home, Annotate, Parametric, Arrange, Laser, View, 3D |
 | Command line | View → **Command line**, hidden by default. Aliases such as `L`, `C`, `REC`, `PL`, `TR`, `F`, `O`, `CO`, `RO`; points as `x,y`, `@dx,dy`, `@distance<angle` |
 | Command shortcuts | Single keys (<kbd>L</kbd> line, <kbd>M</kbd> move, <kbd>D</kbd> dimension, ...), not typed aliases; see the table below |
 | OSNAP, OTRACK, POLAR, ORTHO | The same names in the status bar, with F3, F11, F10 and F8 |

@@ -27,6 +27,9 @@ impl App {
             if self.small(ui, self.preview.is_some(), Icon::Glyph("👁"), "Preview", &format!("Show only what the laser makes\nShortcut: {key}")) {
                 self.toggle_preview();
             }
+            if self.small(ui, self.three_d.is_some(), Icon::Glyph("3D"), "3D view", "See the parts of the 3D assembly put together") {
+                self.toggle_3d();
+            }
         });
         panel(ui, "Show", |ui| {
             let toggles: [(&mut bool, &str, &str, &str); 3] = [
