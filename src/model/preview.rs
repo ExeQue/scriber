@@ -51,7 +51,7 @@ impl Palette {
     /// The colour of a piece cut free `depth` cut outlines deep: inside the sheet's pieces (0) the
     /// shades take turns, so a piece and what falls out of it differ.
     pub fn level(&self, depth: usize) -> [u8; 3] {
-        if depth % 2 == 0 { self.piece } else { self.inner }
+        if depth.is_multiple_of(2) { self.piece } else { self.inner }
     }
 }
 
