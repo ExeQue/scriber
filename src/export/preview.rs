@@ -38,7 +38,7 @@ pub(super) fn svg(s: &State, px: f64) -> String {
     let mut out = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}mm\" height=\"{h}mm\" viewBox=\"0 0 {w} {h}\">\n");
     // The material's texture as a pattern on the sheet: the sheet, the pieces and the engraving show it.
     let texture = s.material.as_deref().and_then(|m| lib.material(m)).and_then(|m| m.texture.clone());
-    let textured = texture.as_ref().and_then(|t| pattern(t)).map(|defs| out.push_str(&defs)).is_some();
+    let textured = texture.as_ref().and_then(pattern).map(|defs| out.push_str(&defs)).is_some();
     let sheet = if textured { "url(#texture)".to_string() } else { hex(p.sheet) };
     writeln!(out, "<rect width=\"{w}\" height=\"{h}\" fill=\"{sheet}\"/>").unwrap();
     let shadow = 2.0 * px;

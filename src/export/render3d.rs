@@ -527,6 +527,8 @@ pub struct Look {
     pub floor: bool,
     /// Show the materials' textures.
     pub textures: bool,
+    /// Draw the parts' outline edges.
+    pub edges: bool,
 }
 
 impl Default for Look {
@@ -539,6 +541,7 @@ impl Default for Look {
             shaded: false,
             floor: true,
             textures: true,
+            edges: true,
         }
     }
 }
@@ -722,7 +725,7 @@ pub fn render_window(
                 _ if look.shaded => mix(c.edge, c.face, 0.6),
                 _ => c.edge,
             };
-            for l in &solid.edges {
+            for l in solid.edges.iter().filter(|_| look.edges || chosen) {
                 cmds.extend(Cmd::line(&pr, l, edge, line_w, 1e-3, alpha));
             }
         }
@@ -1314,6 +1317,8 @@ pub struct Shot {
     pub floor: bool,
     /// Show the materials' textures.
     pub textures: bool,
+    /// Draw the parts' outline edges.
+    pub edges: bool,
     /// Parts drawn see-through for this picture only (the parts' own opacity otherwise).
     pub ghost: Vec<u64>,
     /// How solid the ghosted parts are, 0.05 to 1.
@@ -1336,6 +1341,7 @@ impl Default for Shot {
             shaded: false,
             floor: true,
             textures: true,
+            edges: true,
             ghost: Vec::new(),
             ghost_opacity: 0.25,
         }
@@ -1396,6 +1402,7 @@ impl Shot {
             shaded: self.shaded,
             floor: self.floor,
             textures: self.textures,
+            edges: self.edges,
             ..Look::default()
         }
     }
