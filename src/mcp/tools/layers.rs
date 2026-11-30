@@ -122,7 +122,7 @@ impl Server {
         })
     }
 
-    #[tool(description = "Change a layer: name, op (changes what the laser does with all its items), color, settings (the layer's own power/speed/passes; missing = material library), lines_per_cm (engrave line spacing, lines per cm = 10 / mm; null = material library), profile, image_mode (how images on an engrave layer are engraved: greyscale or a dither, an id from the machine's image_modes in list_machines; \"\" = the machine's default), visible, locked, back (double-sided engraving: part or sheet puts its engraving and scores on the bottom face of their parts in 3D; draw it as the laser engraves it with the sheet as a jig, each part turned over left to right in its hole (part) or the whole sheet turned over left to right (sheet, mirrored about the sheet's middle); front = the top face), order (position) and current. One undo step.")]
+    #[tool(description = "Change a layer: name, op (changes what the laser does with all its items), color, settings (the layer's own power/speed/passes; missing = material library), lines_per_cm (engrave line spacing, lines per cm = 10 / mm; null = material library), profile, image_mode (how images on an engrave layer are engraved: greyscale or a dither, an id from the machine's image_modes in list_machines; \"\" = the machine's default), visible, locked, back (engrave and score layers only, double-sided engraving: part or sheet puts its engraving and scores on the bottom face of their parts in 3D; draw it as the laser engraves it with the sheet as a jig, each part turned over left to right in its hole (part) or the whole sheet turned over left to right (sheet, mirrored about the sheet's middle); front = the top face), order (position) and current. One undo step.")]
     fn update_layer(&self, Parameters(p): Parameters<UpdateLayer>) -> ToolResult {
         if let Some(e) = p.settings.as_ref().and_then(|o| o.check().err()) {
             return fail(e);
@@ -142,6 +142,11 @@ impl Server {
             }
             if let Some(e) = p.image_mode.as_deref().and_then(|id| unknown_image_mode(&d.s, id)) {
                 return fail(e);
+            }
+            let old = d.s.layer(p.id).unwrap();
+            let (op, back) = (p.op.unwrap_or(old.op), p.back.unwrap_or(old.back));
+            if back != Back::Front && !Back::allowed(op) {
+                return fail("only engrave and score layers can be on the back; parts are not cut from the back (give back: \"front\" to change the op)");
             }
             d.checkpoint();
             let l = d.s.layer_mut(p.id).unwrap();
@@ -243,6 +248,7 @@ mod tests {
         assert_eq!(list[0]["back"], "sheet");
         let job = server.back_side_job(args(json!({}))).unwrap();
         assert_eq!(job.is_error, Some(false), "a back-side layer makes a back job");
+        assert_eq!(server.update_layer(args(json!({"id": deep, "op": "cut"}))).unwrap().is_error, Some(true), "no cutting from the back");
         let list = text(server.update_layer(args(json!({"id": deep, "back": "front"}))));
         assert_eq!(server.back_side_job(args(json!({}))).unwrap().is_error, Some(true), "none without");
         assert!(list[0].get("back").is_none());

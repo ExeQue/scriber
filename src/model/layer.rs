@@ -90,6 +90,11 @@ impl Back {
     fn is_front(&self) -> bool {
         *self == Back::Front
     }
+
+    /// Only engraving and scores go on the back: parts are not cut from it.
+    pub fn allowed(op: Op) -> bool {
+        matches!(op, Op::Engrave | Op::Score)
+    }
 }
 
 fn yes() -> bool {
@@ -181,7 +186,7 @@ impl State {
 
     /// How the item's layer marks the back (see `Back`).
     pub fn on_back(&self, item: &Item) -> Back {
-        self.layer(item.layer).map_or(Back::Front, |l| l.back)
+        self.layer(item.layer).filter(|l| Back::allowed(l.op)).map_or(Back::Front, |l| l.back)
     }
 
     /// Whether the item's layer is shown (and so drawn, lasered and exported).

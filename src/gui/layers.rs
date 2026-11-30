@@ -171,7 +171,7 @@ fn layer_row(ui: &mut egui::Ui, layer: &mut Layer, preset: Option<Setting>, prof
         }
         changed |= ui.add(egui::TextEdit::singleline(&mut layer.name).desired_width(96.0)).changed();
         changed |= show_lock(ui, layer);
-        if matches!(layer.op, Op::Engrave | Op::Score) {
+        if Back::allowed(layer.op) {
             let label = |b: Back| match b {
                 Back::Front => "Front",
                 Back::Part => "Back: parts turned",

@@ -12,7 +12,7 @@ impl State {
     /// engraving, scores, parts or constraints. Err when there are no back-side layers, or some
     /// turn the parts and some the sheet (the back is one job, turned over one way).
     pub fn back_side(&self) -> Result<State, String> {
-        let backs: Vec<&Layer> = self.layers.iter().filter(|l| l.back != Back::Front).collect();
+        let backs: Vec<&Layer> = self.layers.iter().filter(|l| l.back != Back::Front && Back::allowed(l.op)).collect();
         let Some(how) = backs.first().map(|l| l.back) else {
             return Err("there is no back-side layer: set a layer's back side (part or sheet) first".into());
         };
