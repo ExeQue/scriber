@@ -49,7 +49,9 @@ high) that gives it grain or roughness (the picture also shows in the 2D Preview
 sheet the pictures cover; beyond it they **repeat**, or **mirror** (every other copy mirrored across
 and down, so the copies meet without a seam). They lie on the sheet as it is cut, so neighbouring
 parts continue the grain. Engraving and scores darken the texture as the burn colour darkens the
-plain sheet; the cut walls keep their colour. Scriber keeps a copy of each picture in its config
+plain sheet. An **edge picture** is a photo of a cut edge (top face at the top) for the side walls:
+its height is the material's thickness and it repeats every **edge length** mm along the edge.
+Without one the walls keep their colour (charred on wood). Scriber keeps a copy of each picture in its config
 folder (`textures/`), so moving the original does not matter, and the pictures go along when you
 export the material.
 

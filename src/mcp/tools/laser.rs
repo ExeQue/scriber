@@ -67,6 +67,12 @@ pub struct SetMaterialTexture {
     /// How the pictures continue beyond size, across and down: repeat (default) or mirror (every
     /// other copy mirrored, so copies meet without a seam).
     pub tiling: Option<crate::library::textures::Tiling>,
+    /// A picture of a cut edge for the side walls, top face at the top; its height is the
+    /// material's thickness (absolute path); "" removes it. Without one the walls keep their
+    /// colour (charred on wood).
+    pub side: Option<String>,
+    /// How long a stretch of edge (mm) the side picture covers; default 50.
+    pub side_length: Option<f64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -230,7 +236,7 @@ impl Server {
         }
     }
 
-    #[tool(description = "Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond (tiling: mirror mirrors every other copy, so they meet without a seam). Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). \"\" removes a picture; with neither left the texture goes. Returns the material.")]
+    #[tool(description = "Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond (tiling: mirror mirrors every other copy, so they meet without a seam), and/or a side picture of a cut edge for the walls (side, top face at the top, its height the thickness, repeating every side_length mm). Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). \"\" removes a picture; with neither left the texture goes. Returns the material.")]
     fn set_material_texture(&self, Parameters(p): Parameters<SetMaterialTexture>) -> ToolResult {
         use crate::library::textures::{self, Texture};
         let keep = |path: &Option<String>| -> Result<Option<Option<String>>, String> {
@@ -240,9 +246,9 @@ impl Server {
                 Some(f) => textures::add(std::path::Path::new(f)).map(|n| Some(Some(n))),
             }
         };
-        let (image, bump) = match (keep(&p.image), keep(&p.bump)) {
-            (Ok(i), Ok(b)) => (i, b),
-            (Err(e), _) | (_, Err(e)) => return fail(e),
+        let (image, bump, side) = match (keep(&p.image), keep(&p.bump), keep(&p.side)) {
+            (Ok(i), Ok(b), Ok(s)) => (i, b, s),
+            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => return fail(e),
         };
         if p.size.is_some_and(|s| !(s[0] > 0.0 && s[1] > 0.0 && s[0].is_finite() && s[1].is_finite())) {
             return fail("size is [width, height] in mm, both more than 0");
@@ -251,7 +257,7 @@ impl Server {
             let mut m = lib.material(&p.material).cloned().ok_or(format!("no material with id {}", p.material))?;
             let mut t = match (m.texture.take(), p.size) {
                 (Some(t), _) => t,
-                (None, Some(size)) => Texture { image: None, bump: None, size, bump_strength: 0.5, tiling: Default::default() },
+                (None, Some(size)) => Texture { image: None, bump: None, size, bump_strength: 0.5, tiling: Default::default(), side: None, side_length: 50.0 },
                 (None, None) => return Err("give size: the mm the texture covers on the sheet".into()),
             };
             if let Some(i) = image {
@@ -260,10 +266,14 @@ impl Server {
             if let Some(b) = bump {
                 t.bump = b;
             }
+            if let Some(s) = side {
+                t.side = s;
+            }
+            t.side_length = p.side_length.filter(|l| *l > 0.0).unwrap_or(t.side_length);
             t.size = p.size.unwrap_or(t.size);
             t.bump_strength = p.bump_strength.unwrap_or(t.bump_strength).clamp(0.0, 1.0);
             t.tiling = p.tiling.unwrap_or(t.tiling);
-            m.texture = (t.image.is_some() || t.bump.is_some()).then_some(t);
+            m.texture = (t.image.is_some() || t.bump.is_some() || t.side.is_some()).then_some(t);
             lib.put_material(m.clone());
             Ok(m)
         });

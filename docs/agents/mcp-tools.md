@@ -954,7 +954,7 @@ Add or replace a material's setting for one machine, laser module and operation 
 
 ## set_material_texture
 
-Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond (tiling: mirror mirrors every other copy, so they meet without a seam). Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). "" removes a picture; with neither left the texture goes. Returns the material.
+Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond (tiling: mirror mirrors every other copy, so they meet without a seam), and/or a side picture of a cut edge for the walls (side, top face at the top, its height the thickness, repeating every side_length mm). Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). "" removes a picture; with neither left the texture goes. Returns the material.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -964,6 +964,8 @@ Give a material a texture for the 3D view: a picture of its surface (image) and/
 | `size` | number[] |  | The size in mm the pictures cover on the sheet, [width, height]; they repeat beyond it. Needed the first time. |
 | `bump_strength` | number |  | How strong the bump map looks, 0 to 1; default 0.5. |
 | `tiling` | [Tiling](#type-tiling) |  | How the pictures continue beyond size, across and down: repeat (default) or mirror (every other copy mirrored, so copies meet without a seam). |
+| `side` | string |  | A picture of a cut edge for the side walls, top face at the top; its height is the material's thickness (absolute path); "" removes it. Without one the walls keep their colour (charred on wood). |
+| `side_length` | number |  | How long a stretch of edge (mm) the side picture covers; default 50. |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |
 
 ## set_notes

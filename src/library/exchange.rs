@@ -251,7 +251,7 @@ mod tests {
         let name = crate::library::textures::add_bytes(png.get_ref()).unwrap();
         let mut mat = lib.materials[0].clone();
         mat.id = "textured".into();
-        mat.texture = Some(crate::library::textures::Texture { image: Some(name.clone()), bump: None, size: [100.0, 100.0], bump_strength: 0.5, tiling: Default::default() });
+        mat.texture = Some(crate::library::textures::Texture { image: Some(name.clone()), bump: None, size: [100.0, 100.0], bump_strength: 0.5, tiling: Default::default(), side: None, side_length: 50.0 });
         lib.put_material(mat);
         let b = bundle(&lib, Some(&[]), Some(&["textured".to_string()])).unwrap();
         assert!(b.textures.contains_key(&name));

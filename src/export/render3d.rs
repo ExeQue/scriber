@@ -656,7 +656,7 @@ pub fn render_window(
             let texture = c.texture.clone().filter(|_| look.textures && !chosen && !warned);
             let ratio = |to: [u8; 3]| -> [f32; 3] { std::array::from_fn(|k| (to[k] as f32 + 1.0) / (c.face[k] as f32 + 1.0)) };
             // The world directions in which sheet x and y grow (for the bump map's slope).
-            let [tx, ty] = solid.to_sheet.map(|r| [r[0], r[1], r[2]]);
+            let [tx, ty, _] = solid.to_sheet.map(|r| [r[0], r[1], r[2]]);
             for tri in &solid.faces {
                 let mut n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
                 let wall = dot(n, solid.up).abs() < 0.5;
@@ -675,8 +675,15 @@ pub fn render_window(
                 };
                 let rgb = tint(base, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
                 let made = Cmd::tri(&pr, tri, rgb, solid.part, 0.0, lit, alpha);
-                match texture.as_ref().filter(|_| !wall) {
-                    Some(t) => {
+                match texture.as_ref() {
+                    // A cut wall with the side picture: along the sheet axis the wall runs
+                    // with, up through the thickness.
+                    Some(t) if wall && t.side.is_some() => {
+                        let axis = if dot(n, tx).abs() > dot(n, ty).abs() { 1 } else { 0 };
+                        let tl = TexLook { tex: t.clone(), plain: c.wall.map(|v| v as f32), tint: [1.0; 3], light: light as f32, bump: [0.0; 2], side: Some((axis, solid.thickness)) };
+                        cmds.extend(made.into_iter().map(|m| m.textured(&pr, solid, &tl)));
+                    }
+                    Some(t) if !wall => {
                         // The light the bump map's slope takes away: the light's share along
                         // sheet x and y (a 1 mm high bump), on the side the face shows.
                         let (l, w) = if look.shaded { (sun, if dot(n, sun) > 0.0 { DIRECT } else { 0.0 }) } else { (key, 0.33 * dot(n, key).signum()) };
@@ -687,10 +694,11 @@ pub fn render_window(
                             tint: [1.0; 3],
                             light: light as f32,
                             bump: [(w * side * dot(tx, l)) as f32, (w * side * dot(ty, l)) as f32],
+                            side: None,
                         };
                         cmds.extend(made.into_iter().map(|m| m.textured(&pr, solid, &tl)));
                     }
-                    None => cmds.extend(made),
+                    _ => cmds.extend(made),
                 }
             }
             for tri in &solid.marks {
@@ -705,13 +713,13 @@ pub fn render_window(
                         } else {
                             0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs()
                         };
-                        let tl = TexLook { tex: t.clone(), plain: c.face.map(|v| v as f32), tint: ratio(c.burn), light: light as f32, bump: [0.0; 2] };
+                        let tl = TexLook { tex: t.clone(), plain: c.face.map(|v| v as f32), tint: ratio(c.burn), light: light as f32, bump: [0.0; 2], side: None };
                         cmds.extend(made.into_iter().map(|m| m.textured(&pr, solid, &tl)));
                     }
                     None => cmds.extend(made),
                 }
             }
-            let score_look = texture.as_ref().map(|t| TexLook { tex: t.clone(), plain: c.face.map(|v| v as f32), tint: ratio(c.score), light: 1.0, bump: [0.0; 2] });
+            let score_look = texture.as_ref().map(|t| TexLook { tex: t.clone(), plain: c.face.map(|v| v as f32), tint: ratio(c.score), light: 1.0, bump: [0.0; 2], side: None });
             for l in &solid.scores {
                 let made = Cmd::line(&pr, l, tint(c.score, 0.2), line_w, 1e-3, alpha);
                 cmds.extend(made.map(|m| match &score_look {
@@ -891,20 +899,27 @@ struct TexLook {
     light: f32,
     /// How the bump map's slope along sheet x and y takes light away.
     bump: [f32; 2],
+    /// A cut wall: its side picture, along sheet x (0) or y (1), up through `thickness` mm.
+    side: Option<(usize, f64)>,
 }
 
-/// A `TexLook` with where the corners lie on the sheet (mm); a line uses the first two.
+/// A `TexLook` with where the corners lie on the sheet (mm, and height in the material); a line
+/// uses the first two.
 struct Tex {
     look: TexLook,
-    at: [[f64; 2]; 3],
+    at: [[f64; 3]; 3],
 }
 
 impl Tex {
     /// The colour at weights `w` of the corners.
     fn colour(&self, w: [f64; 3]) -> [u8; 3] {
-        let x = w[0] * self.at[0][0] + w[1] * self.at[1][0] + w[2] * self.at[2][0];
-        let y = w[0] * self.at[0][1] + w[1] * self.at[1][1] + w[2] * self.at[2][1];
+        let p: [f64; 3] = std::array::from_fn(|k| w[0] * self.at[0][k] + w[1] * self.at[1][k] + w[2] * self.at[2][k]);
+        let (x, y) = (p[0], p[1]);
         let t = &self.look;
+        if let Some((axis, thickness)) = t.side {
+            let base = t.tex.side_colour(p[axis], p[2] / thickness.max(1e-9)).unwrap_or(t.plain);
+            return std::array::from_fn(|k| (base[k] * t.tint[k] * t.light.max(0.0)).clamp(0.0, 255.0) as u8);
+        }
         let base = t.tex.colour(x, y).unwrap_or(t.plain);
         let mut light = t.light;
         if let Some([sx, sy]) = t.tex.slope(x, y) {
@@ -1937,7 +1952,7 @@ mod tests {
             color: Some([220, 180, 130]),
             burn_colour: None,
             settings: vec![],
-            texture: Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5, tiling: Default::default() }),
+            texture: Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5, tiling: Default::default(), side: None, side_length: 50.0 }),
         });
         d.s.material = Some("m".into());
         // An engraved square on the left half of the plate.
@@ -1958,6 +1973,45 @@ mod tests {
         // Switched off: the material's own colour.
         let off = px(&Look { textures: false, ..on }, 140);
         assert!(off[0] > off[2], "{off:?}");
+    }
+
+    #[test]
+    fn a_side_picture_covers_the_cut_walls() {
+        use crate::library::Material;
+        use crate::library::textures::{Texture, add_bytes};
+        // Green at the top of the picture (the top face), magenta at the bottom.
+        let img = image::RgbImage::from_fn(4, 4, |_, y| image::Rgb(if y < 2 { [40, 200, 60] } else { [200, 40, 200] }));
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let name = add_bytes(png.get_ref()).unwrap();
+        let (mut d, id) = panel_doc();
+        let mut lib = Library::default();
+        lib.put_material(Material {
+            id: "m".into(),
+            name: "m".into(),
+            category: Category::Wood,
+            thickness: 3.0,
+            notes: String::new(),
+            source: String::new(),
+            color: Some([220, 180, 130]),
+            burn_colour: None,
+            settings: vec![],
+            texture: Some(Texture { image: None, bump: None, size: [20.0, 20.0], bump_strength: 0.5, tiling: Default::default(), side: Some(name), side_length: 30.0 }),
+        });
+        d.s.material = Some("m".into());
+        d.s.part_mut(id).unwrap().thickness = Some(40.0);
+        let scene = Scene::new(&d.s, &lib);
+        let cam = Camera::fit(scene.bounds, 0.0, 0.0, 200.0, 200.0, true);
+        let f = render(&scene, &cam, 200, 200, 1, &[], &Look::default());
+        // Seen from the front: the wall's upper half green, its lower half magenta.
+        let at = |y: usize| {
+            let col = (0..200).find(|y2| f.ids[y2 * 200 + 100] == id).unwrap() + y;
+            let i = (col * 200 + 100) * 4;
+            [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]]
+        };
+        let rows = (0..200).filter(|y| f.ids[y * 200 + 100] == id).count();
+        let (top, bottom) = (at(rows / 5), at(rows * 4 / 5));
+        assert!(top[1] > top[0] + 60 && bottom[0] > bottom[1] + 60, "{top:?} {bottom:?}");
     }
 
     #[test]

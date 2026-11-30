@@ -115,7 +115,7 @@ mod tests {
         crate::library::update(|lib| {
             let mut m = lib.materials[0].clone();
             m.id = "textured-preview".into();
-            m.texture = Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5, tiling: Tiling::Repeat });
+            m.texture = Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5, tiling: Tiling::Repeat, side: None, side_length: 50.0 });
             lib.put_material(m);
             Ok(())
         })

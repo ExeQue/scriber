@@ -12,20 +12,34 @@ use eframe::egui::{self, Align, Checkbox, ComboBox, DragValue, Layout, RichText}
 const LINES_HELP: &str = "How many engraved lines fit in 1 cm. More lines look darker and smoother but take longer. 100 lines per cm means the lines are 0.1 mm apart.";
 
 /// A texture file dialog's answer still to come: for which material, and whether the bump map.
-static TEXTURE_PICK: std::sync::Mutex<Option<crate::gui::file_dialog::Pending<(String, bool)>>> = std::sync::Mutex::new(None);
+static TEXTURE_PICK: std::sync::Mutex<Option<crate::gui::file_dialog::Pending<(String, Slot)>>> = std::sync::Mutex::new(None);
+
+/// Which of a texture's pictures.
+#[derive(Clone, Copy)]
+enum Slot {
+    Picture,
+    Bump,
+    Side,
+}
+
+impl Slot {
+    fn of(self, t: &mut Texture) -> &mut Option<String> {
+        match self {
+            Slot::Picture => &mut t.image,
+            Slot::Bump => &mut t.bump,
+            Slot::Side => &mut t.side,
+        }
+    }
+}
 
 /// A texture picture was chosen: keep it and give it to the material.
 fn texture_chosen(ed: &mut Editor) {
-    let Some(((id, bump), path)) = TEXTURE_PICK.lock().unwrap().as_mut().and_then(|p| p.poll()) else { return };
+    let Some(((id, slot), path)) = TEXTURE_PICK.lock().unwrap().as_mut().and_then(|p| p.poll()) else { return };
     match textures::add(&path) {
         Ok(name) => {
             if let Some(m) = ed.lib.materials.iter_mut().find(|m| m.id == id) {
-                let t = m.texture.get_or_insert(Texture { image: None, bump: None, size: [200.0, 200.0], bump_strength: 0.5, tiling: Default::default() });
-                if bump {
-                    t.bump = Some(name);
-                } else {
-                    t.image = Some(name);
-                }
+                let t = m.texture.get_or_insert(Texture { image: None, bump: None, size: [200.0, 200.0], bump_strength: 0.5, tiling: Default::default(), side: None, side_length: 50.0 });
+                *slot.of(t) = Some(name);
             }
         }
         Err(e) => ed.error = e,
@@ -145,10 +159,14 @@ fn form(ui: &mut egui::Ui, m: &mut Material, machines: &[Machine], index: usize,
 fn texture_form(ui: &mut egui::Ui, m: &mut Material) {
     let mut pick = None;
     egui::Grid::new("material_texture").num_columns(2).spacing([8.0, 8.0]).show(ui, |ui| {
-        for (label, bump, help) in [("Picture", false, "A photo or scan of the material's surface (PNG or JPEG)"), ("Bump map", true, "A greyscale picture of the surface's height (light = high), for grain or roughness")] {
+        for (label, which, help) in [
+            ("Picture", Slot::Picture, "A photo or scan of the material's surface (PNG or JPEG)"),
+            ("Bump map", Slot::Bump, "A greyscale picture of the surface's height (light = high), for grain or roughness"),
+            ("Edge picture", Slot::Side, "A photo of a cut edge, top face at the top; its height is the material's thickness. Without one the walls keep their colour (charred on wood)"),
+        ] {
             field_label(ui, label).on_hover_text(help);
             ui.horizontal(|ui| {
-                let slot = m.texture.as_mut().map(|t| if bump { &mut t.bump } else { &mut t.image });
+                let slot = m.texture.as_mut().map(|t| which.of(t));
                 match slot.as_deref().and_then(|s| s.as_deref()) {
                     Some(name) => {
                         let found = textures::find(name).is_some();
@@ -157,7 +175,7 @@ fn texture_form(ui: &mut egui::Ui, m: &mut Material) {
                     None => _ = ui.label(RichText::new("none").weak()),
                 }
                 if ui.small_button("Choose…").clicked() {
-                    pick = Some(bump);
+                    pick = Some(which);
                 }
                 if let Some(s) = slot.filter(|s| s.is_some())
                     && ui.small_button("Remove").clicked()
@@ -181,6 +199,11 @@ fn texture_form(ui: &mut egui::Ui, m: &mut Material) {
                 ui.radio_value(&mut t.tiling, textures::Tiling::Mirror, "Mirror").on_hover_text("Every other copy mirrored, so the copies meet without a seam");
             });
             ui.end_row();
+            if t.side.is_some() {
+                field_label(ui, "Edge length").on_hover_text("How long a stretch of edge the edge picture covers; it repeats beyond it");
+                ui.add(DragValue::new(&mut t.side_length).range(1.0..=5000.0).suffix(" mm"));
+                ui.end_row();
+            }
             if t.bump.is_some() {
                 field_label(ui, "Bump strength");
                 ui.add(egui::Slider::new(&mut t.bump_strength, 0.0..=1.0));
@@ -188,12 +211,12 @@ fn texture_form(ui: &mut egui::Ui, m: &mut Material) {
             }
         }
     });
-    if m.texture.as_ref().is_some_and(|t| t.image.is_none() && t.bump.is_none()) {
+    if m.texture.as_ref().is_some_and(|t| t.image.is_none() && t.bump.is_none() && t.side.is_none()) {
         m.texture = None;
     }
-    if let Some(bump) = pick {
+    if let Some(which) = pick {
         let d = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]);
-        TEXTURE_PICK.lock().unwrap().get_or_insert_with(Default::default).pick(ui.ctx(), (m.id.clone(), bump), d);
+        TEXTURE_PICK.lock().unwrap().get_or_insert_with(Default::default).pick(ui.ctx(), (m.id.clone(), which), d);
     }
 }
 

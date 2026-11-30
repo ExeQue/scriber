@@ -84,13 +84,16 @@ pub struct Solid {
     /// cut walls.
     pub up: V3,
     /// Where a world point lies on the sheet it was cut from (mm, as in 2D): x = a · p + d for
-    /// row [a0, a1, a2, d], y likewise (for the material's texture).
-    pub to_sheet: [[f64; 4]; 2],
+    /// row [a0, a1, a2, d], y likewise, and the third row its height in the material from the
+    /// bottom face (for the material's texture).
+    pub to_sheet: [[f64; 4]; 3],
+    /// How thick it is (mm).
+    pub thickness: f64,
 }
 
 impl Solid {
-    /// The sheet point (mm) of world point `p`.
-    pub fn sheet(&self, p: V3) -> [f64; 2] {
+    /// The sheet point (mm) of world point `p`, and its height in the material from the bottom face.
+    pub fn sheet(&self, p: V3) -> [f64; 3] {
         self.to_sheet.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3])
     }
 
@@ -132,6 +135,7 @@ impl Solid {
                 let a = mul(&m, [r[0], r[1], r[2]]);
                 [a[0], a[1], a[2], r[3] - (a[0] * at[0] + a[1] * at[1] + a[2] * at[2])]
             }),
+            thickness: self.thickness,
         }
     }
 }
@@ -364,7 +368,8 @@ impl State {
             return out;
         };
         // local (x, y) = (sheet x - bx, by + bh - sheet y)
-        out.to_sheet = [[1.0, 0.0, 0.0, bx], [0.0, -1.0, 0.0, by + bh]];
+        out.to_sheet = [[1.0, 0.0, 0.0, bx], [0.0, -1.0, 0.0, by + bh], [0.0, 0.0, 1.0, 0.0]];
+        out.thickness = t;
         let local = |p: Point, z: f64| [p[0] - bx, by + bh - p[1], z];
         let body = loops(&sp.body);
         if let Some((v, idx)) = geom::tessellate(&body) {

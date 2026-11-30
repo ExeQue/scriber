@@ -148,7 +148,9 @@ To follow a review:
   numbers the person already tuned.
 - How the 3D view looks: `set_material_texture` gives a material a picture of its surface (`image`)
   and/or a bump map (`bump`, greyscale, light = high) covering `size` [w, h] mm of the sheet,
-  repeating (`tiling: "mirror"` mirrors every other copy, no seams); engraving and scores darken it. `export_3d_png`/`export_3d_gif` `textures: false` leave
+  repeating (`tiling: "mirror"` mirrors every other copy, no seams); engraving and scores darken it.
+  `side` is a photo of a cut edge for the walls (top face at the top, height = thickness, repeating
+  every `side_length` mm). `export_3d_png`/`export_3d_gif` `textures: false` leave
   them out.
 - How the preview looks: `save_material` `burn_colour` is the colour a full burn leaves (dark brown
   on kraft, silver on black metal card; `[]` = a darker shade of the sheet). A setting's
