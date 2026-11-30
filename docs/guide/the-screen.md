@@ -15,7 +15,7 @@
 │        ┌ command card ┐                               │ Properties   │
 │        └──────────────┘                               │              │
 ├────────────────────────────────────────────────────────┴──────────────┤
-│ GRID SNAP ORTHO OSNAP POLAR▾ OTRACK INFER        x 120.0  y 45.5      │
+│ hint   x 120.00, y 45.50  100 %  GRID SNAP ORTHO OSNAP POLAR▾ …  ● MCP │
 └────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -130,6 +130,12 @@ A length, width, height, radius or diameter you type stays locked as a dimension
 | POLAR | F10 | Track angles from the last point. Pick the angle step (90° to 5°, 15° by default) and extra angles with ▾ |
 | OTRACK | F11 | Rest the pointer on a snap point to "acquire" it; dashed guide lines then run from it, and where two cross the cursor snaps |
 | INFER | | What you draw on a snap stays attached to it (see [Constraints](./constraints#inferred-constraints)) |
+
+The toggles sit at the right of the status bar as small keys: an aid that is on has a firmer edge
+and normal text, one that is off is dimmed. Left of them are the pointer's position in mm and the
+zoom (click it for 1:1); at the far right a dot shows whether AI agents can connect over MCP (in the
+theme's OK colour with the port, or in its error colour with *MCP off*; hover it for why). Hover the
+hint at the left to read it in full when it is cut off.
 
 OSNAP, POLAR, OTRACK and INFER are on by default. <kbd>Shift</kbd>+right-click opens a one-time snap
 menu for the next point only, with extras such as *Mid between 2 points* and *From* (a base point

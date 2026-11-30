@@ -283,16 +283,28 @@ impl App {
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui, pointer: Option<[f64; 2]>) {
         // Right side first (fixed width), then the hint in whatever space is left, cut off if too long.
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            match &self.mcp {
-                Ok(port) => ui.label(RichText::new(format!("● MCP :{port}")).color(crate::gui::theme::get().ok)).on_hover_text("AI agents can connect."),
-                Err(e) => ui.label(RichText::new("● MCP").color(crate::gui::theme::get().error)).on_hover_text(format!("AI agents cannot connect (is Scriber already running?): {e}")),
+            // MCP: a live status dot, then quiet text (right to left: the text goes in first).
+            let (connected, label, tip) = match &self.mcp {
+                Ok(port) => (true, format!("MCP {port}"), "AI agents can connect.".to_string()),
+                Err(e) => (false, "MCP off".to_string(), format!("AI agents cannot connect (is Scriber already running?): {e}")),
             };
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(RichText::new(label).monospace().weak());
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(6.0, 6.0), egui::Sense::hover());
+                let t = crate::gui::theme::get();
+                ui.painter().circle_filled(dot.center(), 3.0, if connected { t.ok } else { t.error });
+            })
+            .response
+            .on_hover_text(tip);
+            ui.add_space(4.0);
+            ui.spacing_mut().item_spacing.x = 4.0;
             for a in Aid::ALL.into_iter().rev() {
-                // POLAR's angle step: ▾ next to it (or a right-click on it).
+                // POLAR's angle step: the arrow next to it (or a right-click on it).
                 if a == Aid::Polar {
                     ui.menu_button("▾", |ui| self.polar_menu(ui)).response.on_hover_text("Polar angle step");
                 }
-                let r = ui.selectable_label(self.aid_on(a), RichText::new(a.label()).monospace()).on_hover_text(a.help());
+                let r = keycap(ui, self.aid_on(a), a.label()).on_hover_text(a.help());
                 if r.clicked() {
                     self.toggle(a);
                 }
@@ -300,15 +312,16 @@ impl App {
                     r.context_menu(|ui| self.polar_menu(ui));
                 }
             }
-            // 96 DPI screen: 3.78 points per mm is 100 %.
+            ui.spacing_mut().item_spacing.x = 8.0;
+            // 96 DPI screen: 3.78 points per mm is 100 %. Fixed-width mono, so the numbers don't jump.
             let real = super::zoom::real_size_zoom(self.screen_px_per_mm, self.ppp);
             let one_to_one = if (self.view.zoom / real - 1.0).abs() < 0.005 { " (1:1)" } else { "" };
-            let zoom = format!("{:.0} %{one_to_one}", self.view.zoom / super::zoom::POINTS_PER_MM * 100.0);
-            if ui.add(egui::Label::new(zoom).sense(egui::Sense::click())).on_hover_text("Click for 1:1: the drawing at its real size (Ctrl+1)").clicked() {
+            let zoom = format!("{:>4.0} %{one_to_one:<6}", self.view.zoom / super::zoom::POINTS_PER_MM * 100.0);
+            if ui.add(egui::Label::new(RichText::new(zoom).monospace().weak()).sense(egui::Sense::click())).on_hover_text("Click for 1:1: the drawing at its real size (Ctrl+1)").clicked() {
                 self.zoom_real_size();
             }
             if let Some(p) = pointer {
-                ui.label(RichText::new(format!("{:>8.2}, {:>8.2}", p[0], p[1])).monospace());
+                ui.label(RichText::new(format!("{:>8.2}, {:>8.2}", p[0], p[1])).monospace().weak());
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 let text = match () {
@@ -316,10 +329,30 @@ impl App {
                     _ if self.three_d.is_some() => "3D view: click a part to change it in the panel on the right. 3D view again goes back to the drawing.".into(),
                     _ => self.tool.hint(self.draft.len()).to_string(),
                 };
-                ui.add(egui::Label::new(RichText::new(text).weak()).truncate());
+                ui.add(egui::Label::new(RichText::new(&text).weak()).truncate()).on_hover_text(text);
             });
         });
     }
+}
+
+/// A drafting aid's toggle as a small mono keycap: on, plain text on a faint fill with a firmer
+/// edge; off, weak text and the plain border.
+fn keycap(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Response {
+    let galley = ui.painter().layout_no_wrap(label.to_string(), egui::FontId::monospace(11.0), egui::Color32::PLACEHOLDER);
+    let pad = egui::vec2(6.0, 2.0);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + pad * 2.0, egui::Sense::click());
+    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, label));
+    let v = ui.visuals();
+    let border = v.widgets.noninteractive.bg_stroke.color;
+    let (fill, edge, fg) = if on {
+        (v.faint_bg_color, crate::gui::theme::palette::mix(border, v.text_color(), 0.35), v.text_color())
+    } else {
+        (egui::Color32::TRANSPARENT, border, v.weak_text_color())
+    };
+    let fill = if response.hovered() { v.widgets.hovered.weak_bg_fill } else { fill };
+    ui.painter().rect(rect, 4, fill, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+    ui.painter().galley(rect.min + pad, galley, fg);
+    response
 }
 
 /// Buttons under the properties that act on the selection (run after the panel lets go of the document).
