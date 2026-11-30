@@ -162,6 +162,24 @@ as you see it, at twice its size and without the selection's colour.
 Agents make the same pictures with `export_3d_png` (`shaded`, `floor`, and `ghost` with
 `ghost_opacity` to fade parts in one picture without changing them).
 
+**Export GIF** (3D tab, **Inspect**) saves the view turning round as an animated GIF, for showing
+a model off. It starts from the view as you see it (shaded, see-through parts, explode, section) and
+turns about the upright axis through the middle of the assembly. A fitted view stays fitted all the
+way round; a zoomed view keeps its zoom. The window sets:
+
+- **Size** in pixels (16 to 2048 each way); **As the view** takes the size **Export PNG** uses.
+- **Frame rate**: 50, 25, 20, 10, 5, 4 or 2 fps. A GIF keeps frame times in hundredths of a second,
+  so these are the rates it plays exactly.
+- **Length** in seconds, and how far it **turns** in that time (360° = once round; **Other way**
+  turns it clockwise).
+- **Explode out and back in**: the parts glide apart and back once per loop.
+- **Play once**: stop at the end instead of looping.
+
+The window shows the number of frames. A GIF has 256 colours per frame, and frames × width × height
+is capped at 200 million pixels. The GIF is made in the background; the status bar gives its size when
+it is saved. Agents use `export_3d_gif`, with the same options as `export_3d_png` plus `fps`,
+`frames` or `seconds`, `degrees`, `explode_cycle` and `once`.
+
 ## Export
 
 **Export STL** (3D tab, **Inspect**) saves the assembly as an STL file in millimetres, for 3D

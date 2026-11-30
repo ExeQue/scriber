@@ -6,7 +6,7 @@
 mod nav_cube;
 
 use super::App;
-use crate::export::render3d::{Camera, Look, Projector, Scene, VIEWS, render};
+use crate::export::render3d::{Camera, Look, Projector, Scene, Spin, VIEWS, render, turntable, turntable_camera};
 use crate::library;
 use crate::model::assembly::{FaceOn, MateKind, Part, Report, V3, describe};
 use eframe::egui::{
@@ -149,15 +149,36 @@ const EXPLODE_SECONDS: f64 = 0.6;
 impl View3d {
     /// What the view shows, as a PNG twice its size, without the selection's tint.
     pub fn picture(&self) -> anyhow::Result<Vec<u8>> {
-        let [w, h] = self
-            .size
-            .map(|v| (v * PICTURE_SCALE).round().max(16.0) as usize);
+        let [w, h] = self.picture_size();
         let f = render(&self.shown, &self.cam, w, h, 2, &[], &self.look);
         let img = image::RgbaImage::from_raw(w as u32, h as u32, f.rgba)
             .ok_or_else(|| anyhow::anyhow!("bad image size"))?;
         let mut out = std::io::Cursor::new(Vec::new());
         img.write_to(&mut out, image::ImageFormat::Png)?;
         Ok(out.into_inner())
+    }
+
+    /// The size `picture` saves at, in pixels.
+    pub fn picture_size(&self) -> [usize; 2] {
+        self.size.map(|v| (v * PICTURE_SCALE).round().max(16.0) as usize)
+    }
+
+    /// Making a turntable GIF of the view as it is (without the selection's tint), to run in the
+    /// background. A fitted view stays fitted all the way round; a zoomed one keeps its zoom.
+    pub fn gif_job(&self, size: [usize; 2], spin: Spin) -> impl FnOnce() -> anyhow::Result<Vec<u8>> + Send + 'static {
+        let mut base = self.scene.copy();
+        if let Some(r) = self.report.as_ref().filter(|_| self.clashes) {
+            base.show_clashes(r);
+        }
+        let (explode, section, look, cam, fit) = (self.explode, self.section, self.look, self.cam, self.auto_fit);
+        move || {
+            let cam = if fit {
+                turntable_camera(&base, explode, section, (cam.yaw, cam.pitch), size, cam.ortho, &spin)
+            } else {
+                cam
+            };
+            turntable(&base, explode, section, cam, &look, size, &[], &spin)
+        }
     }
 
     /// Glide to an explode of `to` (0 = assembled).

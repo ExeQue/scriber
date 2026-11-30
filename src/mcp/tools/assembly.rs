@@ -112,6 +112,55 @@ pub struct Export3dPng {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct Export3dGif {
+    /// Frames per second, 1 to 50; default 25. Exact only for 100 / n (50, 25, 20, 10, 5, 4, 2, 1).
+    pub fps: Option<f64>,
+    /// Pictures in the animation, 2 to 720; default 72 (5° apart on a full turn).
+    pub frames: Option<usize>,
+    /// Or the length in seconds: frames = seconds × fps.
+    pub seconds: Option<f64>,
+    /// How far the view turns over the animation, degrees; default 360. Negative turns the other
+    /// way; 0 stands still (with explode_cycle: parts going apart and back).
+    pub degrees: Option<f64>,
+    /// Explode out to this (0.5 is a good start) and back in once per loop; default 0 (none).
+    #[serde(default)]
+    pub explode_cycle: f64,
+    /// Play once instead of looping forever. Default false.
+    #[serde(default)]
+    pub once: bool,
+    /// The first frame, as in export_3d_png; path is required (a .gif file).
+    #[serde(flatten)]
+    pub shot: Export3dPng,
+}
+
+/// The picture export_3d_png's arguments ask for (`size` when they give none).
+fn shot(p: &Export3dPng, size: [usize; 2]) -> Result<render3d::Shot, String> {
+    let (yaw, pitch) = view_angles(p.view.as_deref(), p.yaw, p.pitch)?;
+    let section = match &p.section {
+        Some(sec) => Some((axis_index(&sec.axis)?, sec.at, sec.keep_above)),
+        None => None,
+    };
+    if !p.explode.is_finite() || !(0.0..=10.0).contains(&p.explode) {
+        return Err("explode is 0 to 10".into());
+    }
+    Ok(render3d::Shot {
+        yaw,
+        pitch,
+        ortho: p.ortho,
+        size: [p.width.unwrap_or(size[0]), p.height.unwrap_or(size[1])],
+        highlight: p.highlight.clone(),
+        labels: p.labels,
+        explode: p.explode,
+        section,
+        clashes: p.clashes,
+        shaded: p.shaded,
+        floor: p.floor.unwrap_or(true),
+        ghost: p.ghost.clone(),
+        ghost_opacity: p.ghost_opacity.unwrap_or(0.25),
+    })
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Section {
     /// x, y or z: the plane is square to this axis.
     pub axis: String,
@@ -474,8 +523,8 @@ impl Server {
         description = "Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside, framed on what is left (a close-up of that end). Cut walls of wood and plywood/MDF parts are drawn charred, as the laser leaves them. clashes: show interference in red. shaded: sunlight, shadows and a floor, for a picture of the finished piece. floor: false leaves the floor out. ghost: part ids drawn see-through in this picture only (a part's own opacity is set with update_part). Without a path the image is returned so you can look at it."
     )]
     fn export_3d_png(&self, Parameters(p): Parameters<Export3dPng>) -> ToolResult {
-        let (yaw, pitch) = match view_angles(p.view.as_deref(), p.yaw, p.pitch) {
-            Ok(a) => a,
+        let shot = match shot(&p, [1024, 768]) {
+            Ok(s) => s,
             Err(e) => return fail(e),
         };
         let state = self.doc.lock().s.clone();
@@ -483,31 +532,6 @@ impl Server {
             return fail("the assembly has no parts yet; add some with add_part");
         }
         let lib = library::get().clone();
-        let section = match &p.section {
-            Some(sec) => match axis_index(&sec.axis) {
-                Ok(a) => Some((a, sec.at, sec.keep_above)),
-                Err(e) => return fail(e),
-            },
-            None => None,
-        };
-        if !p.explode.is_finite() || !(0.0..=10.0).contains(&p.explode) {
-            return fail("explode is 0 to 10");
-        }
-        let shot = render3d::Shot {
-            yaw,
-            pitch,
-            ortho: p.ortho,
-            size: [p.width.unwrap_or(1024), p.height.unwrap_or(768)],
-            highlight: p.highlight.clone(),
-            labels: p.labels,
-            explode: p.explode,
-            section,
-            clashes: p.clashes,
-            shaded: p.shaded,
-            floor: p.floor.unwrap_or(true),
-            ghost: p.ghost.clone(),
-            ghost_opacity: p.ghost_opacity.unwrap_or(0.25),
-        };
         let png = match render3d::png(&state, &lib, &shot) {
             Ok(png) => png,
             Err(e) => return fail(e),
@@ -521,6 +545,56 @@ impl Server {
                 base64::engine::general_purpose::STANDARD.encode(png),
                 "image/png",
             )])),
+        }
+    }
+
+    #[tool(
+        description = "Render the 3D assembly as an animated GIF turntable: the view turns about the upright axis through the assembly's middle, framed so the parts stay in the picture all the way round. Takes every export_3d_png option (view or yaw/pitch for the first frame, ortho, width/height (default 640 × 480, at most 2048), highlight, labels, explode, section, clashes, shaded, floor, ghost); path is required and should end in .gif. fps 1 to 50 (default 25): a GIF stores frame times in hundredths of a second, so only 50, 25, 20, 10, 5, 4, 2 and 1 are exact, others are rounded (the reply gives the fps it plays at). frames (2 to 720, default 72) or seconds sets the length; degrees (default 360, negative = the other way, 0 = no turn) how far it turns over it. explode_cycle: explode out to this and back in once per loop. once: play once instead of looping forever. 256 colours per frame. frames × width × height is capped at 200 million pixels. Returns path, frames, fps, seconds and bytes."
+    )]
+    fn export_3d_gif(&self, Parameters(p): Parameters<Export3dGif>) -> ToolResult {
+        let Some(path) = p.shot.path.clone() else {
+            return fail("give path: where to write the GIF");
+        };
+        let shot = match shot(&p.shot, [640, 480]) {
+            Ok(s) => s,
+            Err(e) => return fail(e),
+        };
+        let fps = p.fps.unwrap_or(25.0);
+        let frames = match (p.frames, p.seconds) {
+            (Some(n), _) => n,
+            (None, Some(sec)) if sec.is_finite() && sec > 0.0 => (sec * fps).round() as usize,
+            (None, Some(_)) => return fail("seconds must be more than 0"),
+            (None, None) => 72,
+        };
+        let spin = render3d::Spin {
+            frames,
+            fps,
+            degrees: p.degrees.unwrap_or(360.0),
+            explode_cycle: p.explode_cycle,
+            once: p.once,
+        };
+        if let Some(e) = spin.error(shot.size) {
+            return fail(e);
+        }
+        let state = self.doc.lock().s.clone();
+        if state.parts.is_empty() {
+            return fail("the assembly has no parts yet; add some with add_part");
+        }
+        let lib = library::get().clone();
+        let gif = match render3d::gif(&state, &lib, &shot, &spin) {
+            Ok(g) => g,
+            Err(e) => return fail(e),
+        };
+        let (cs, real_fps) = spin.delay();
+        match std::fs::write(&path, &gif) {
+            Ok(()) => ok(json!({
+                "path": path,
+                "frames": frames,
+                "fps": real_fps,
+                "seconds": frames as f64 * cs as f64 / 100.0,
+                "bytes": gif.len(),
+            })),
+            Err(e) => fail(format!("cannot write {path}: {e}")),
         }
     }
 
@@ -750,6 +824,16 @@ mod tests {
             .unwrap();
         assert!(r.content[0].as_image().is_some());
         assert!(error(s.export_3d_png(args(json!({"view": "sideways"})))).contains("unknown view"));
+
+        // A turntable GIF: 30 fps is not a whole number of hundredths, so it plays at 33.3.
+        let gif = std::env::temp_dir().join(format!("scriber-turn-{}.gif", std::process::id()));
+        let g = reply(s.export_3d_gif(args(json!({"path": gif, "width": 64, "height": 48, "frames": 6, "fps": 30, "shaded": true}))));
+        assert_eq!((g["frames"].as_u64(), g["fps"].as_f64()), (Some(6), Some(100.0 / 3.0)));
+        assert_eq!(&std::fs::read(&gif).unwrap()[..6], b"GIF89a");
+        std::fs::remove_file(&gif).ok();
+        assert!(error(s.export_3d_gif(args(json!({"width": 64, "height": 48})))).contains("path"));
+        assert!(error(s.export_3d_gif(args(json!({"path": gif, "fps": 60})))).contains("fps"));
+        assert!(error(s.export_3d_gif(args(json!({"path": gif, "width": 2048, "height": 2048, "frames": 720})))).contains("too much"));
 
         assert_eq!(reply(s.list_parts())["parts"].as_array().unwrap().len(), 1);
         assert_eq!(

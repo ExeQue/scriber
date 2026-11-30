@@ -451,7 +451,7 @@ impl Scene {
         out
     }
 
-    fn copy(&self) -> Scene {
+    pub fn copy(&self) -> Scene {
         Scene {
             parts: self.parts.clone(),
             bounds: self.bounds,
@@ -1005,15 +1005,7 @@ pub fn png(s: &State, lib: &Library, shot: &Shot) -> anyhow::Result<Vec<u8>> {
         (16..=4096).contains(&w) && (16..=4096).contains(&h),
         "width and height must be 16 to 4096 pixels"
     );
-    let mut scene = Scene::new(s, lib);
-    for (solid, c) in &mut scene.parts {
-        if shot.ghost.contains(&solid.part) {
-            c.alpha = c.alpha.min(shot.ghost_opacity.clamp(0.05, 1.0));
-        }
-    }
-    if shot.clashes {
-        scene.show_clashes(&s.check_assembly(lib));
-    }
+    let mut scene = shot_scene(s, lib, shot);
     if shot.explode != 0.0 {
         scene = scene.exploded(shot.explode);
     }
@@ -1031,18 +1023,220 @@ pub fn png(s: &State, lib: &Library, shot: &Shot) -> anyhow::Result<Vec<u8>> {
         h as f64,
         shot.ortho,
     );
-    let look = Look {
-        labels: shot.labels,
-        shaded: shot.shaded,
-        floor: shot.floor,
-        ..Look::default()
-    };
-    let f = render(&scene, &cam, w, h, 2, &shot.highlight, &look);
+    let f = render(&scene, &cam, w, h, 2, &shot.highlight, &shot.look());
     let img = image::RgbaImage::from_raw(w as u32, h as u32, f.rgba)
         .ok_or_else(|| anyhow::anyhow!("bad image size"))?;
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png)?;
     Ok(out.into_inner())
+}
+
+/// The document's parts with the shot's ghosts and clashes, before explode and section.
+fn shot_scene(s: &State, lib: &Library, shot: &Shot) -> Scene {
+    let mut scene = Scene::new(s, lib);
+    for (solid, c) in &mut scene.parts {
+        if shot.ghost.contains(&solid.part) {
+            c.alpha = c.alpha.min(shot.ghost_opacity.clamp(0.05, 1.0));
+        }
+    }
+    if shot.clashes {
+        scene.show_clashes(&s.check_assembly(lib));
+    }
+    scene
+}
+
+impl Shot {
+    fn look(&self) -> Look {
+        Look {
+            labels: self.labels,
+            shaded: self.shaded,
+            floor: self.floor,
+            ..Look::default()
+        }
+    }
+}
+
+/// A turntable: the view turns about the upright axis through the assembly's middle.
+#[derive(Clone, Debug)]
+pub struct Spin {
+    /// Pictures in the animation.
+    pub frames: usize,
+    /// Frames per second, 1 to 50. A GIF keeps frame times in hundredths of a second, so only
+    /// 100 / n is exact (50, 25, 20, 10, 5, 4, 2, 1); `delay` says what the GIF plays at.
+    pub fps: f64,
+    /// How far the view turns over the animation, in degrees (360 = once round; negative turns the
+    /// other way, 0 stands still).
+    pub degrees: f64,
+    /// Explode out to this and back in once during the animation (0 = keep the shot's explode).
+    pub explode_cycle: f64,
+    /// Play once instead of looping forever.
+    pub once: bool,
+}
+
+impl Default for Spin {
+    fn default() -> Self {
+        Spin {
+            frames: 72,
+            fps: 25.0,
+            degrees: 360.0,
+            explode_cycle: 0.0,
+            once: false,
+        }
+    }
+}
+
+impl Spin {
+    /// The frame time the GIF stores (hundredths of a second) and the frame rate that gives.
+    pub fn delay(&self) -> (u16, f64) {
+        let cs = (100.0 / self.fps).round().clamp(2.0, 100.0) as u16;
+        (cs, 100.0 / cs as f64)
+    }
+
+    /// What is wrong with these numbers or this picture size, if anything.
+    pub fn error(&self, [w, h]: [usize; 2]) -> Option<String> {
+        if !(2..=720).contains(&self.frames) {
+            return Some("frames must be 2 to 720".into());
+        }
+        if !(1.0..=50.0).contains(&self.fps) {
+            return Some("fps must be 1 to 50".into());
+        }
+        if !self.degrees.is_finite() || !self.explode_cycle.is_finite() || !(0.0..=10.0).contains(&self.explode_cycle) {
+            return Some("degrees must be a number and explode_cycle 0 to 10".into());
+        }
+        if !(16..=2048).contains(&w) || !(16..=2048).contains(&h) {
+            return Some("a GIF's width and height must be 16 to 2048 pixels".into());
+        }
+        let pixels = self.frames * w * h;
+        (pixels > GIF_MAX_PIXELS).then(|| {
+            format!(
+                "{} frames of {w} × {h} is too much for a GIF ({} million pixels, at most {}); use fewer frames or a smaller size",
+                self.frames,
+                pixels / 1_000_000,
+                GIF_MAX_PIXELS / 1_000_000
+            )
+        })
+    }
+}
+
+/// The most pixels (frames × width × height) a GIF may have: about 400 frames of 800 × 600.
+pub const GIF_MAX_PIXELS: usize = 200_000_000;
+
+/// A camera from (`yaw`, `pitch`) far enough back that `bounds` fits all through a turn of
+/// `degrees`, so the picture does not zoom while it turns.
+pub fn fit_turn(bounds: Option<[V3; 2]>, yaw: f64, pitch: f64, w: f64, h: f64, ortho: bool, degrees: f64) -> Camera {
+    let mut cam = Camera::fit(bounds, yaw, pitch, w, h, ortho);
+    for k in 1..=36 {
+        let c = Camera::fit(bounds, yaw + degrees * k as f64 / 36.0, pitch, w, h, ortho);
+        cam.distance = cam.distance.max(c.distance);
+    }
+    cam
+}
+
+/// An animated GIF of `base` turning: frame k looks from `cam` turned by degrees × k / frames
+/// about Z. `explode` and `section` are applied to every frame, as in the 3D view.
+#[allow(clippy::too_many_arguments)]
+pub fn turntable(
+    base: &Scene,
+    explode: f64,
+    section: Option<(usize, f64, bool)>,
+    cam: Camera,
+    look: &Look,
+    size: [usize; 2],
+    highlight: &[u64],
+    spin: &Spin,
+) -> anyhow::Result<Vec<u8>> {
+    if let Some(e) = spin.error(size) {
+        anyhow::bail!(e);
+    }
+    let [w, h] = size;
+    let n = spin.frames;
+    // Exploded parts reach further: the floor (and its shadows) covers them at the widest.
+    let peak = base.exploded(explode.max(spin.explode_cycle));
+    let floor = [base.bounds, peak.bounds]
+        .into_iter()
+        .flatten()
+        .reduce(|a, b| [[0, 1, 2].map(|k| a[0][k].min(b[0][k])), [0, 1, 2].map(|k| a[1][k].max(b[1][k]))]);
+    let frame = |base: &Scene, k: usize| {
+        let t = k as f64 / n as f64;
+        let e = if spin.explode_cycle > 0.0 {
+            spin.explode_cycle * (1.0 - (t * std::f64::consts::TAU).cos()) / 2.0
+        } else {
+            explode
+        };
+        let mut scene = base.exploded(e);
+        if let Some((axis, at, above)) = section {
+            scene = scene.sectioned(axis, at, above);
+        }
+        scene.bounds = floor;
+        let cam = Camera {
+            yaw: cam.yaw + spin.degrees * t,
+            ..cam
+        };
+        render(&scene, &cam, w, h, 2, highlight, look).rgba
+    };
+    // Frames are drawn side by side; each thread has its own copy (a scene keeps a shadow cache).
+    let threads = std::thread::available_parallelism().map_or(1, |t| t.get()).min(n);
+    let chunk = n.div_ceil(threads);
+    let mut frames: Vec<Vec<u8>> = vec![Vec::new(); n];
+    std::thread::scope(|scope| {
+        for (c, out) in frames.chunks_mut(chunk).enumerate() {
+            let base = base.copy();
+            let frame = &frame;
+            scope.spawn(move || {
+                for (j, f) in out.iter_mut().enumerate() {
+                    *f = frame(&base, c * chunk + j);
+                }
+            });
+        }
+    });
+    use image::codecs::gif::{GifEncoder, Repeat};
+    let (cs, _) = spin.delay();
+    let mut out = Vec::new();
+    {
+        let mut enc = GifEncoder::new_with_speed(&mut out, 10);
+        enc.set_repeat(if spin.once { Repeat::Finite(0) } else { Repeat::Infinite })?;
+        for rgba in frames {
+            let img = image::RgbaImage::from_raw(w as u32, h as u32, rgba)
+                .ok_or_else(|| anyhow::anyhow!("bad image size"))?;
+            let delay = image::Delay::from_numer_denom_ms(cs as u32 * 10, 1);
+            enc.encode_frame(image::Frame::from_parts(img, 0, 0, delay))?;
+        }
+    }
+    Ok(out)
+}
+
+/// The camera for a turntable of `base` that starts at (`yaw`, `pitch`): the parts stay in the
+/// picture all the way round, exploded as far as the animation goes (with a section: what is left).
+#[allow(clippy::too_many_arguments)]
+pub fn turntable_camera(
+    base: &Scene,
+    explode: f64,
+    section: Option<(usize, f64, bool)>,
+    (yaw, pitch): (f64, f64),
+    [w, h]: [usize; 2],
+    ortho: bool,
+    spin: &Spin,
+) -> Camera {
+    let mut peak = base.exploded(explode.max(spin.explode_cycle));
+    let mut fit = [base.bounds, peak.bounds]
+        .into_iter()
+        .flatten()
+        .reduce(|a, b| [[0, 1, 2].map(|k| a[0][k].min(b[0][k])), [0, 1, 2].map(|k| a[1][k].max(b[1][k]))]);
+    if let Some((axis, at, above)) = section {
+        peak = peak.sectioned(axis, at, above);
+        fit = peak.drawn_bounds().or(fit);
+    }
+    fit_turn(fit, yaw, pitch, w as f64, h as f64, ortho, spin.degrees)
+}
+
+/// The assembly as a turntable GIF: `shot` is the first frame.
+pub fn gif(s: &State, lib: &Library, shot: &Shot, spin: &Spin) -> anyhow::Result<Vec<u8>> {
+    if let Some(e) = spin.error(shot.size) {
+        anyhow::bail!(e);
+    }
+    let base = shot_scene(s, lib, shot);
+    let cam = turntable_camera(&base, shot.explode, shot.section, (shot.yaw, shot.pitch), shot.size, shot.ortho, spin);
+    turntable(&base, shot.explode, shot.section, cam, &shot.look(), shot.size, &shot.highlight, spin)
 }
 
 fn blend(under: [u8; 3], over: [u8; 3], alpha: f32) -> [u8; 3] {
@@ -1246,6 +1440,33 @@ mod tests {
         };
         let (whole, cut) = (cover(None), cover(Some((0, 100.0, false))));
         assert!(cut > whole * 4, "{whole} {cut}");
+    }
+
+    #[test]
+    fn a_turntable_gif_turns_once_round() {
+        use image::AnimationDecoder;
+        let (d, _) = panel_doc();
+        let spin = Spin {
+            frames: 8,
+            fps: 20.0,
+            ..Spin::default()
+        };
+        let shot = Shot {
+            size: [64, 48],
+            ..Shot::default()
+        };
+        let gif = gif(&d.s, &Library::default(), &shot, &spin).unwrap();
+        let frames = image::codecs::gif::GifDecoder::new(std::io::Cursor::new(gif))
+            .unwrap()
+            .into_frames()
+            .collect_frames()
+            .unwrap();
+        assert_eq!(frames.len(), 8);
+        assert_eq!(frames[0].delay().numer_denom_ms(), (50, 1), "20 fps = 5 hundredths");
+        // The view turns: a quarter of the way round the plate looks different.
+        assert_ne!(frames[0].buffer(), frames[2].buffer());
+        assert_eq!(spin.delay(), (5, 20.0));
+        assert_eq!(Spin { fps: 30.0, ..spin.clone() }.delay().0, 3);
     }
 
     #[test]

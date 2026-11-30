@@ -198,6 +198,11 @@ before cutting. The drawing stays the source: a part refers to items, and editin
 - **Instruction pictures**: `export_3d_png` with `shaded: true` (sun, shadows, floor), `floor: false`,
   `ghost: [ids]` with a ghost opacity (fade parts in one picture); a part's own `opacity` is set with
   `update_part`.
+- **Turntable**: `export_3d_gif` (path required) renders an animated GIF of the assembly turning
+  round, with every `export_3d_png` option for the first frame (`view`/`yaw`/`pitch`, `shaded`,
+  `explode`, `section`, …) plus `fps` (1 to 50; exact only for 50, 25, 20, 10, 5, 4, 2, 1),
+  `frames` or `seconds`, `degrees` (360 default, negative = the other way), `explode_cycle` (out and
+  back once per loop) and `once`. Default 640 × 480; a tall model reads better in a portrait size.
 - `export_stl` writes the assembly (or `parts`) as binary STL in mm.
 - Parts and mates are part of the shared undo, like items. Ask before deleting parts the person made.
 

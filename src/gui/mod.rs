@@ -14,6 +14,7 @@ mod dimensions;
 mod fonts;
 mod file_dialog;
 mod geometry_cache;
+mod gif_export;
 mod glyphs;
 mod grip_menu;
 mod grips;
@@ -68,6 +69,7 @@ enum Want {
     ExportSvg(u64),
     ExportStl(u64),
     Export3dPng,
+    Export3dGif,
     ExportDxf(u64),
     ExportPng(u64),
     ExportXs(u64),
@@ -205,6 +207,8 @@ struct App {
     three_d: Option<view3d::View3d>,
     /// The pre-flight check and its window.
     check: check_panel::Check,
+    /// The Export GIF window and the GIF being made.
+    gif: gif_export::GifExport,
     /// Shift is held (over the canvas): flips ORTHO while a command runs.
     shift: bool,
     popouts: popouts::Popouts,
@@ -366,6 +370,7 @@ impl App {
             preview: None,
             three_d: None,
             check: check_panel::Check::default(),
+            gif: gif_export::GifExport::default(),
             shift: false,
             popouts: popouts::Popouts::default(),
             tracker: tracking::Tracker::default(),
@@ -409,6 +414,7 @@ impl App {
             Want::ExportSvg(id) => self.export_svg_to(id, &path),
             Want::ExportStl(id) => self.export_stl_to(id, &path),
             Want::Export3dPng => self.export_3d_png_to(&path),
+            Want::Export3dGif => self.export_3d_gif_to(&path),
             Want::ExportPng(id) => self.export_png_to(id, &path),
             Want::ExportXs(id) => self.export_xs_to(id, &path),
         }
@@ -805,7 +811,7 @@ impl eframe::App for App {
 
 
         let (svg, dxf) = (self.svg_dialog.is_some(), self.dxf_dialog.is_some());
-        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
+        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("gif", self.gif.open), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
         if self.show_layers {
             self.layers_dialog(&ctx);
         }
@@ -816,6 +822,7 @@ impl eframe::App for App {
             self.agents_window(&ctx);
         }
         self.check_window(&ctx);
+        self.gif_window(&ctx);
         if self.show_shortcuts {
             self.shortcuts_window(&ctx);
         }
