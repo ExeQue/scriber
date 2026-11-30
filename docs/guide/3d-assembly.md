@@ -59,7 +59,9 @@ the part about 1 mm from the edge. The 3D view trims what runs past the part.
 in a new tab: the back-side layers on top, and the front's cut lines on a No output layer, *Front
 cuts (guide)*, to line the sheet up with (mirrored when the whole sheet is turned over). Front
 engraving and the 3D parts are left out. Its file is meant as `<name>-back.scrbr` next to the
-project; export it to the laser from there. For the first job, hide the back-side layers.
+project; export it to the laser from there. Keep the back-side layers shown: the project's own
+exports, preview and check are the front job and leave them out by themselves, and the 3D view only
+shows layers that are shown.
 
 **Bought parts** such as a dowel are drawn as helpers: a Ø8 mm circle on the No output layer (or a
 hidden layer), made a part with its own thickness set to the dowel's length (140 mm, say). It is never

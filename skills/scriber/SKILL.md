@@ -205,7 +205,8 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   the parts (`add_part`/`update_part`); 3D puts them on the bottom faces so they read right on the
   back. `back_side_job` opens the second job as a new document: the back layers on top and the
   front cut lines as a no_output guide layer (mirrored for `sheet`); its file is meant as
-  `<name>-back.scrbr`. For the first job the back layers are hidden.
+  `<name>-back.scrbr`. Keep the back layers shown: the front job (exports, preview,
+  `preflight_check`, laser time) leaves them out by itself, and 3D only shows shown layers.
   A part sits a little loose in the jig (the kerf, about 0.1–0.2 mm, and placing it by hand: 0.2–0.4
   mm of play; with `sheet`, also how the sheet lines up against its stop). So on the back, let
   fills and bands that must reach the edge run about 0.5 mm past the cut line (0.5–1 mm for

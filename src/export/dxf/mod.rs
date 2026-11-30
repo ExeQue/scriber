@@ -35,7 +35,7 @@ pub fn dxf(s: &State, include_no_output: bool) -> Result<DxfOut, String> {
     let flip = |x: f64, y: f64| (x, s.height - y);
     let (mut layers, mut entities, mut skipped) = (0, 0, 0);
     let mut names = HashSet::new();
-    for layer in s.layers.iter().filter(|l| l.visible && (include_no_output || l.op != Op::NoOutput)) {
+    for layer in s.layers.iter().filter(|l| l.in_front_job() && (include_no_output || l.op != Op::NoOutput)) {
         let name = unique(&mut names, &layer_name(&layer.name));
         let rgb = layer.rgb();
         let aci = nearest_aci(rgb);

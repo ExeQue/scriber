@@ -109,6 +109,17 @@ mod tests {
         let s = d.s.back_side().unwrap();
         assert!((s.items.iter().find(|i| i.id == plate).unwrap().shape.metrics().bbox[0] - 10.0).abs() < 1e-9);
 
+        // The front job leaves a back layer out even while it is shown (3D shows it then).
+        d.s.layer_mut(back).unwrap().visible = true;
+        assert!(d.s.front_job().all(|i| i.id != mark));
+        assert!(crate::model::preview::scene(&d.s).engraved.iter().all(|i| i.id != mark));
+        assert!(crate::model::preflight::check(&d.s, &crate::library::Library::default()).iter().all(|w| !w.items.contains(&mark)));
+        assert!(!crate::export::svg(&d.s, false).contains("Back"));
+        let xs = crate::export::xs(&d.s, &crate::library::Library::default(), "t", false).unwrap();
+        let svg_back = crate::export::svg(&s, false);
+        assert!(svg_back.contains("Back"), "the back job lasers it");
+        assert!(xs.elements > 0);
+
         // Mixed is refused.
         let other = d.add_layer("Back 2", Op::Score);
         d.s.layer_mut(other).unwrap().back = Back::Sheet;

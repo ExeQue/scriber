@@ -182,7 +182,7 @@ pub fn xs(s: &State, lib: &Library, name: &str, include_no_output: bool) -> anyh
     // layer order stays.
     let mut z_image = 0;
     let mut z = s.items.iter().filter(|i| matches!(i.shape, Shape::Image { .. })).count();
-    for layer in s.layers.iter().filter(|l| l.visible && (include_no_output || l.op != Op::NoOutput)) {
+    for layer in s.layers.iter().filter(|l| l.in_front_job() && (include_no_output || l.op != Op::NoOutput)) {
         let taken: Vec<usize> = layer_data.keys().map(|t| slot(hex(t))).collect();
         let [r, g, b] = layer_colour(layer.rgb(), &taken).unwrap_or_else(|| {
             notes.push(format!("Layer {}: xTool Studio has 16 layer colours, all in use; it shares one with another layer.", layer.name));

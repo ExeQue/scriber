@@ -106,6 +106,12 @@ impl Layer {
         Self { id, name: name.into(), op, color: None, settings: Overrides::default(), line_interval: None, profile: None, image_mode: None, visible: true, locked: false, back: Back::Front }
     }
 
+    /// Whether the first laser job (the front: exports, preview, check) has this layer: shown, and
+    /// not a back side (that is the back side job's).
+    pub fn in_front_job(&self) -> bool {
+        self.visible && (self.back == Back::Front || !Back::allowed(self.op))
+    }
+
     pub fn rgb(&self) -> [u8; 3] {
         self.color.unwrap_or(self.op.rgb())
     }
@@ -197,6 +203,11 @@ impl State {
     /// Whether the item can be picked and edited: its layer is shown and not locked.
     pub fn editable(&self, item: &Item) -> bool {
         self.layer(item.layer).is_none_or(|l| l.visible && !l.locked)
+    }
+
+    /// The items the first (front) laser job lasers or draws: on shown layers that are not a back side.
+    pub fn front_job(&self) -> impl Iterator<Item = &Item> {
+        self.items.iter().filter(|i| self.layer(i.layer).is_none_or(Layer::in_front_job))
     }
 
     /// The items on shown layers.

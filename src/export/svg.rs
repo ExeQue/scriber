@@ -32,7 +32,7 @@ pub(super) fn svg_with_stroke(s: &State, annotations: bool, stroke: f64, layer_c
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:inkscape=\"http://www.inkscape.org/namespaces/inkscape\" width=\"{w}mm\" height=\"{h}mm\" viewBox=\"0 0 {w} {h}\">\n"
     );
-    let mut layers: Vec<_> = s.layers.iter().filter(|l| l.visible && (annotations || l.op != Op::NoOutput)).collect();
+    let mut layers: Vec<_> = s.layers.iter().filter(|l| l.in_front_job() && (annotations || l.op != Op::NoOutput)).collect();
     layers.sort_by_key(|l| rank(l.op));
     for layer in layers {
         let on: Vec<&Item> = s.items.iter().filter(|i| i.layer == layer.id).collect();

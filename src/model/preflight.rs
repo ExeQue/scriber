@@ -61,8 +61,9 @@ fn shapes(n: usize) -> String {
 
 /// Every warning for the document, errors first.
 pub fn check(s: &State, lib: &Library) -> Vec<Warning> {
-    // Only what reaches the laser; guides, no-output items and hidden layers are never sent.
-    let lasered: Vec<&Item> = s.shown().filter(|i| s.op(i) != Op::NoOutput && !matches!(i.shape, Shape::Guide(_) | Shape::Dimension { .. })).collect();
+    // Only what reaches the laser; guides, no-output items, hidden layers and the back side (its own
+    // job) are not sent.
+    let lasered: Vec<&Item> = s.front_job().filter(|i| s.op(i) != Op::NoOutput && !matches!(i.shape, Shape::Guide(_) | Shape::Dimension { .. })).collect();
     let mut out = no_settings(s, lib, &lasered);
     out.extend(outside_work_area(s, lib, &lasered));
     out.extend(outside_material(s, &lasered));
@@ -246,7 +247,7 @@ const DEFAULT_LINE_INTERVAL: f64 = 0.1;
 /// real job takes longer.
 pub fn job_time(s: &State, lib: &Library) -> JobTime {
     let mut t = JobTime::default();
-    for i in s.shown().filter(|i| s.op(i) != Op::NoOutput && !matches!(i.shape, Shape::Guide(_) | Shape::Dimension { .. })) {
+    for i in s.front_job().filter(|i| s.op(i) != Op::NoOutput && !matches!(i.shape, Shape::Guide(_) | Shape::Dimension { .. })) {
         let op = operation(s, i);
         let Some(set) = s.layer(i.layer).and_then(|l| l.setting(s, lib, op)).filter(|x| x.speed > 0.0) else {
             t.unknown.push(i.id);

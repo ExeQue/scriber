@@ -78,7 +78,7 @@ pub struct Scene<'a> {
 
 pub fn scene(s: &State) -> Scene<'_> {
     let mut scene = Scene { pieces: Vec::new(), engraved: Vec::new(), lines: Vec::new() };
-    for item in s.shown() {
+    for item in s.front_job() {
         let op = s.effective_op(item);
         match &item.shape {
             // Like the export: an image is engraved unless it is set to no output.
