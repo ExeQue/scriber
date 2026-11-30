@@ -70,7 +70,7 @@ pub fn constraint_rows(ui: &mut egui::Ui, edit: &mut ParamEdit, s: &State, items
     ui.label(RichText::new("Constraints").strong()).on_hover_text("What keeps this shape bound to others or to a size. Point at one to see it on the drawing.");
     for c in on {
         let row = ui.horizontal(|ui| {
-            if ui.small_button("✕").on_hover_text("Remove this constraint (the shape stays as it is)").clicked() {
+            if ui.add(egui::Button::new(egui::RichText::new(super::lucide::X).small()).frame(false)).on_hover_text("Remove this constraint (the shape stays as it is)").clicked() {
                 change = Some(ParamChange::Delete(c.id));
             }
             if !c.kind.is_dimension() {

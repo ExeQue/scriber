@@ -15,28 +15,27 @@ impl App {
         }
         panel(ui, "Export", |ui| {
             // Two rows a column: a third would push the panel's title below the others.
-            let out = Icon::Glyph(crate::gui::lucide::FOLDER_OUTPUT);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                if self.small(ui, false, out, "SVG for the laser", "Save the drawing as an SVG file for the laser software") {
+                if self.small(ui, false, Icon::Glyph(crate::gui::lucide::FILE_CODE), "SVG for the laser", "Save the drawing as an SVG file for the laser software") {
                     self.export_svg(ui.ctx());
                 }
-                if self.small(ui, false, out, "DXF for CAD", "Save the drawing as a DXF file (mm, one DXF layer per layer) for CAD programs and laser software") {
+                if self.small(ui, false, Icon::Glyph(crate::gui::lucide::DRAFTING_COMPASS), "DXF for CAD", "Save the drawing as a DXF file (mm, one DXF layer per layer) for CAD programs and laser software") {
                     self.export_dxf(ui.ctx());
                 }
             });
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
-                if self.small(ui, false, out, "PNG picture", "Save a picture of the drawing") {
+                if self.small(ui, false, Icon::Glyph(crate::gui::lucide::FILE_IMAGE), "PNG picture", "Save a picture of the drawing") {
                     self.export_png(ui.ctx());
                 }
-                if self.small(ui, false, out, "xTool Studio (.xs)", "Save an xTool Studio project with each layer's processing type, power, speed and passes") {
+                if self.small(ui, false, Icon::Glyph(crate::gui::lucide::ZAP), "xTool Studio (.xs)", "Save an xTool Studio project with each layer's processing type, power, speed and passes") {
                     self.export_xs(ui.ctx());
                 }
             });
         });
         panel(ui, "Library", |ui| {
-            if self.small(ui, false, Icon::Glyph("⚙"), "Machines & materials…", "Your laser cutters and the power and speed to use for each material") {
+            if self.small(ui, false, Icon::Glyph(crate::gui::lucide::LIBRARY), "Machines & materials…", "Your laser cutters and the power and speed to use for each material") {
                 self.library = Some(Editor::new(&doc.lock().s));
             }
         });

@@ -7,7 +7,7 @@ impl App {
     pub(super) fn three_d_tab(&mut self, ui: &mut Ui) {
         let on = self.three_d.is_some();
         panel(ui, "View", |ui| {
-            if button(ui, true, false, on, Icon::Glyph("3D"), "3D view")
+            if button(ui, true, false, on, Icon::Glyph(crate::gui::lucide::BOX), "3D view")
                 .on_hover_text("3D view\nSee the parts put together (click again for the drawing)")
                 .clicked()
             {
@@ -30,7 +30,7 @@ impl App {
                     if self.small(
                         ui,
                         ortho,
-                        Icon::Glyph("▱"),
+                        Icon::Glyph(crate::gui::lucide::SQUARE),
                         "Parallel",
                         "No perspective: parallel edges stay parallel",
                     ) && let Some(v) = &mut self.three_d
@@ -45,7 +45,7 @@ impl App {
                     if self.small(
                         ui,
                         shaded,
-                        Icon::Glyph("\u{e17c}"), // Lucide sun
+                        Icon::Glyph(crate::gui::lucide::SUN),
                         "Shaded",
                         "Sunlight with shadows on a floor: how the finished piece looks",
                     ) && let Some(v) = &mut self.three_d
@@ -56,7 +56,7 @@ impl App {
                     if self.small(
                         ui,
                         floor,
-                        Icon::Glyph("\u{e0ec}"),
+                        Icon::Glyph(crate::gui::lucide::GRID),
                         "Floor",
                         "Show the floor (its grid, or the floor the shadows fall on)",
                     ) && let Some(v) = &mut self.three_d
@@ -76,7 +76,7 @@ impl App {
                             if self.small(
                                 ui,
                                 false,
-                                Icon::Glyph("◇"),
+                                Icon::Glyph(crate::gui::lucide::BOX),
                                 &label,
                                 &format!("Look at the assembly from the {name}"),
                             ) && let Some(v) = &mut self.three_d
@@ -92,7 +92,7 @@ impl App {
             let has_selection = !self.doc.lock().selection.is_empty();
             let add = ui
                 .add_enabled_ui(has_selection, |ui| {
-                    button(ui, true, false, false, Icon::Glyph("＋"), "Add part")
+                    button(ui, true, false, false, Icon::Glyph(crate::gui::lucide::PACKAGE_PLUS), "Add part")
                 })
                 .inner;
             if add.on_hover_text("Add part\nMake a part of the shapes selected in 2D: its cut outline (with holes) as thick as the material, engraving on top").on_disabled_hover_text("Add part\nSelect the shapes of a part in 2D first").clicked() {
@@ -114,7 +114,7 @@ impl App {
                     if self.small(
                         ui,
                         false,
-                        Icon::Glyph("✕"),
+                        Icon::Glyph(crate::gui::lucide::TRASH),
                         "Delete",
                         "Remove the selected parts (Del); their shapes stay in the drawing",
                     ) {
@@ -123,7 +123,7 @@ impl App {
                     if self.small(
                         ui,
                         false,
-                        Icon::Glyph("✎"),
+                        Icon::Glyph(crate::gui::lucide::PENCIL),
                         "Edit in 2D",
                         "Go to the drawing with the part's shapes selected",
                     ) && let Some(id) = self.chosen_parts().first().copied()
@@ -140,7 +140,7 @@ impl App {
                 .as_ref()
                 .and_then(|v| v.mating.as_ref().map(|m| m.kind));
             ui.add_enabled_ui(on, |ui| {
-                for column in [[(MateKind::Mate, "⇄", "The faces touch, facing each other"), (MateKind::Flush, "⇉", "The faces lie in one plane, facing the same way")], [(MateKind::Angle, "∠", "The faces stand at an angle (set it in the panel)"), (MateKind::Insert, "◎", "Two circles share an axis and meet: a peg in a hole")]] {
+                for column in [[(MateKind::Mate, crate::gui::lucide::ARROW_RIGHT_LEFT, "The faces touch, facing each other"), (MateKind::Flush, crate::gui::lucide::ALIGN_START, "The faces lie in one plane, facing the same way")], [(MateKind::Angle, crate::gui::lucide::TRIANGLE_RIGHT, "The faces stand at an angle (set it in the panel)"), (MateKind::Insert, crate::gui::lucide::CIRCLE_DOT, "Two circles share an axis and meet: a peg in a hole")]] {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 2.0;
                         for (kind, glyph, tip) in column {
@@ -166,7 +166,7 @@ impl App {
                     if self.small(
                         ui,
                         labels,
-                        Icon::Glyph("#"),
+                        Icon::Glyph(crate::gui::lucide::HASH),
                         "Labels",
                         "Write each part's id and name on it",
                     ) && let Some(v) = &mut self.three_d
@@ -176,7 +176,7 @@ impl App {
                     if self.small(
                         ui,
                         clashes,
-                        Icon::Glyph("⚠"),
+                        Icon::Glyph(crate::gui::lucide::TRIANGLE_ALERT),
                         "Interference",
                         "Show parts that cut into each other in red, and list them in the panel",
                     ) && let Some(v) = &mut self.three_d
@@ -186,7 +186,7 @@ impl App {
                     if self.small(
                         ui,
                         exploded,
-                        Icon::Glyph("✣"),
+                        Icon::Glyph(crate::gui::lucide::EXPAND),
                         "Explode",
                         "Move the parts apart to see how they go together (amount in the panel)",
                     ) && let Some(v) = &mut self.three_d
@@ -198,10 +198,10 @@ impl App {
                 });
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    if self.small(ui, false, Icon::Glyph("⇩"), "Export STL", "Save the assembly as an STL file (mm) for 3D printing or another CAD program") {
+                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::CUBOID), "Export STL", "Save the assembly as an STL file (mm) for 3D printing or another CAD program") {
                         self.export_stl(ui.ctx());
                     }
-                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::FOLDER_OUTPUT), "Export PNG", "Save a picture of the view as you see it (twice its size): shaded, see-through parts, exploded and all") {
+                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::FILE_IMAGE), "Export PNG", "Save a picture of the view as you see it (twice its size): shaded, see-through parts, exploded and all") {
                         self.export_3d_png(ui.ctx());
                     }
                 });
@@ -213,17 +213,17 @@ impl App {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for (axis, name) in ["X", "Y", "Z"].iter().enumerate() {
-                        if self.small(ui, false, Icon::Glyph("↻"), &format!("Turn {name}"), &format!("Turn the selected parts 90° about the {name} axis, each around its middle")) {
+                        if self.small(ui, false, Icon::Glyph(crate::gui::lucide::ROTATE_3D), &format!("Turn {name}"), &format!("Turn the selected parts 90° about the {name} axis, each around its middle")) {
                             self.turn_parts(axis, 90.0);
                         }
                     }
                 });
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    if self.small(ui, false, Icon::Glyph("▭"), "Lay flat", "Lay the selected parts flat on the floor") {
+                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::RECTANGLE_HORIZONTAL), "Lay flat", "Lay the selected parts flat on the floor") {
                         self.lay_flat_parts();
                     }
-                    if self.small(ui, false, Icon::Glyph("⤓"), "On floor", "Lower or raise the selected parts onto the floor") {
+                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::ARROW_DOWN_TO_LINE), "On floor", "Lower or raise the selected parts onto the floor") {
                         self.drop_parts();
                     }
                 });

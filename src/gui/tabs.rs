@@ -152,7 +152,7 @@ impl App {
                             if let Some(path) = &path {
                                 r.on_hover_text(path.display().to_string());
                             }
-                            let x = ui.add(egui::Button::new(RichText::new("✕").size(11.0)).frame(false).fill(Color32::TRANSPARENT));
+                            let x = ui.add(egui::Button::new(RichText::new(super::lucide::X).size(12.0)).frame(false).fill(Color32::TRANSPARENT));
                             if x.middle_clicked() || x.on_hover_text("Close (Ctrl+W)").clicked() {
                                 close = Some(id);
                             }

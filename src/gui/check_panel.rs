@@ -74,7 +74,13 @@ impl App {
                     ui.label("Nothing found. The drawing looks ready for the laser.");
                 }
                 for (k, w) in self.check.warnings.iter().enumerate() {
-                    let text = RichText::new(format!("●  {}", w.text)).color(color(w.severity));
+                    let icon = match w.severity {
+                        Severity::Error => super::lucide::CIRCLE_ALERT,
+                        Severity::Warning => super::lucide::TRIANGLE_ALERT,
+                    };
+                    let mut text = egui::text::LayoutJob::default();
+                    RichText::new(format!("{icon}  ")).color(color(w.severity)).append_to(&mut text, ui.style(), egui::FontSelection::Default, egui::Align::Center);
+                    RichText::new(&w.text).append_to(&mut text, ui.style(), egui::FontSelection::Default, egui::Align::Center);
                     if ui.add(egui::Button::new(text).frame(false).wrap()).on_hover_text("Select and show these shapes").clicked() {
                         pick = Some(k);
                     }

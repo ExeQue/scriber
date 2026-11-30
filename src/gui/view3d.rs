@@ -729,7 +729,7 @@ impl App {
                     (false, "Save picture…", ViewToggle::Picture),
                 ] {
                     let text = if on {
-                        format!("✔ {label}")
+                        format!("{} {label}", super::lucide::CHECK)
                     } else {
                         label.to_string()
                     };
@@ -1268,7 +1268,7 @@ impl App {
             for m in state.mates.iter().filter(|m| only.is_empty() || only.contains(&m.a.part) || only.contains(&m.b.part)) {
                 ui.horizontal(|ui| {
                     let holds = errors.iter().find(|e| e.0 == m.id).is_some_and(|e| e.1.as_ref().is_ok_and(|x| *x < 1e-3));
-                    let (mark, colour) = if holds { ("✔", super::theme::get().ok) } else { ("⚠", super::theme::get().error) };
+                    let (mark, colour) = if holds { (super::lucide::CHECK, super::theme::get().ok) } else { (super::lucide::TRIANGLE_ALERT, super::theme::get().error) };
                     ui.colored_label(colour, mark).on_hover_text(if holds { "Holds".to_string() } else { errors.iter().find(|e| e.0 == m.id).map_or(String::new(), |e| e.1.as_ref().map_or_else(|x| x.clone(), |x| format!("{x:.3} off"))) });
                     ui.label(format!("{} {} → {}", kind_label(m.kind), name(m.a.part), name(m.b.part)));
                     let mut value = if m.kind == MateKind::Angle { m.angle } else { m.offset };
@@ -1478,7 +1478,7 @@ impl App {
                 ui.horizontal(|ui| {
                     for (k, axis) in ["X", "Y", "Z"].iter().enumerate() {
                         if ui
-                            .button(format!("↻ {axis}"))
+                            .button(format!("{} {axis}", super::lucide::ROTATE_3D))
                             .on_hover_text(format!(
                                 "Turn a quarter about the world {axis} axis, around its middle"
                             ))
@@ -1557,7 +1557,7 @@ impl App {
                 action = Some(PartAction::Duplicate);
             }
             if ui
-                .button(format!("{} Delete part", super::lucide::X))
+                .button(format!("{} Delete part", super::lucide::TRASH))
                 .on_hover_text("Del. Its shapes stay in the drawing.")
                 .clicked()
             {

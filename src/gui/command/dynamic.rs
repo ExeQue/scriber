@@ -402,7 +402,7 @@ impl App {
                         let field = RichText::new(format!("{text:>8}")).monospace();
                         let field = if d.active == Some(i) { field.background_color(ui.visuals().selection.bg_fill).strong() } else { field };
                         ui.label(field);
-                        ui.label(RichText::new(if locked { format!("{unit} 🔒") } else { (*unit).to_string() }).small().weak());
+                        ui.label(RichText::new(if locked { format!("{unit} {}", crate::gui::lucide::LOCK) } else { (*unit).to_string() }).small().weak());
                     });
                 }
                 ui.label(RichText::new("Type · Tab next · Enter place").small().weak());

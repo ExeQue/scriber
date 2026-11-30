@@ -51,7 +51,7 @@ pub fn parameter_rows(ui: &mut egui::Ui, edit: &mut ParamEdit, s: &State) -> Opt
                 change = Some(ParamChange::Set(c.id, e));
             }
             ui.label(values.get(&c.name).map_or("?".into(), |v| fmt_num(*v)));
-            if ui.small_button("✕").on_hover_text("Remove this dimension (the shape stays as it is)").clicked() {
+            if ui.add(egui::Button::new(egui::RichText::new(super::lucide::X).small()).frame(false)).on_hover_text("Remove this dimension (the shape stays as it is)").clicked() {
                 change = Some(ParamChange::Delete(c.id));
             }
             ui.end_row();

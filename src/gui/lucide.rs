@@ -27,6 +27,34 @@ pub const GIT_BRANCH: &str = "\u{e0e5}";
 pub const FOLDER_OUTPUT: &str = "\u{e33b}";
 pub const ZOOM_IN: &str = "\u{e1b6}";
 pub const RULER: &str = "\u{e14f}";
+pub const CHECK: &str = "\u{e070}";
+pub const TRASH: &str = "\u{e18e}"; // trash-2
+pub const TRIANGLE_ALERT: &str = "\u{e193}";
+pub const UNDO: &str = "\u{e2a1}"; // undo-2
+pub const MAGNET: &str = "\u{e2b5}";
+pub const LIBRARY: &str = "\u{e106}";
+pub const HASH: &str = "\u{e0f2}";
+pub const SQUARE: &str = "\u{e16b}";
+pub const GRID: &str = "\u{e0ec}"; // grid-3x3
+pub const SUN: &str = "\u{e17c}";
+
+// Files
+pub const FILE_CODE: &str = "\u{e0c7}";
+pub const FILE_IMAGE: &str = "\u{e31d}";
+pub const DRAFTING_COMPASS: &str = "\u{e52c}";
+
+// 3D
+pub const BOX: &str = "\u{e065}";
+pub const CUBOID: &str = "\u{e529}";
+pub const PACKAGE_PLUS: &str = "\u{e268}";
+pub const ARROW_RIGHT_LEFT: &str = "\u{e41c}";
+pub const ALIGN_START: &str = "\u{e274}"; // align-horizontal-justify-start
+pub const TRIANGLE_RIGHT: &str = "\u{e4f2}";
+pub const CIRCLE_DOT: &str = "\u{e349}";
+pub const EXPAND: &str = "\u{e21a}";
+pub const ROTATE_3D: &str = "\u{e2ea}";
+pub const RECTANGLE_HORIZONTAL: &str = "\u{e37a}";
+pub const ARROW_DOWN_TO_LINE: &str = "\u{e45a}";
 
 /// Add the icon font after the default fonts, so its private-use codepoints work in any text.
 pub fn install(ctx: &egui::Context) {

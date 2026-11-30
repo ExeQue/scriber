@@ -26,7 +26,8 @@ pub(super) fn layer_combo(ui: &mut egui::Ui, salt: &str, s: &State, current: Opt
     egui::ComboBox::from_id_salt(salt).selected_text(text).show_ui(ui, |ui| {
         for l in &s.layers {
             ui.horizontal(|ui| {
-                ui.colored_label(rgb(l.rgb()), "■");
+                let (swatch, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                ui.painter().rect_filled(swatch, 2.0, rgb(l.rgb()));
                 let label = format!("{}  ·  {}", l.name, op_label(l.op));
                 if ui.selectable_label(current == Some(l.id), label).on_hover_text(op_help(l.op)).clicked() {
                     picked = Some(l.id);
@@ -224,8 +225,8 @@ fn short_row(ui: &mut egui::Ui, layer: &mut Layer, current: u64, action: &mut Op
         if ui.radio(layer.id == current, "").on_hover_text("Current layer: new shapes go here").clicked() {
             *action = Some(Action::Current(layer.id));
         }
-        let (swatch, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-        ui.painter().rect_filled(swatch, 3.0, rgb(layer.rgb()));
+        let (swatch, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+        ui.painter().rect_filled(swatch, 2.0, rgb(layer.rgb()));
         // Name (and the operation when the name doesn't already say it) in the room left of the toggles.
         let text = if layer.name.eq_ignore_ascii_case(op_label(layer.op)) { layer.name.clone() } else { format!("{}  ·  {}", layer.name, op_label(layer.op)) };
         let room = (ui.available_width() - 2.0 * 26.0 - 4.0).max(40.0);
