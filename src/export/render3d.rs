@@ -245,6 +245,8 @@ struct Shadow {
     pr: Projector,
     depth: Vec<f32>,
     px: usize,
+    /// How much nearer than the sun's depth still counts as lit (mm).
+    slack: f32,
 }
 
 impl Shadow {
@@ -252,16 +254,26 @@ impl Shadow {
         let b = floor_box(scene.bounds);
         let cam = Camera::fit(Some(b), yaw, pitch, px as f64, px as f64, true);
         let pr = Projector::new(&cam, px as f64, px as f64);
-        let mut r = Raster::new(px, px, [0; 3]);
-        for (solid, _) in scene.parts.iter().filter(|(_, c)| c.alpha >= 1.0) {
-            for tri in &solid.faces {
-                r.triangle(&pr, tri, [0; 3], 1, 0.0);
-            }
-        }
+        let cmds: Vec<Cmd> = scene
+            .parts
+            .iter()
+            .filter(|(_, c)| c.alpha >= 1.0)
+            .flat_map(|(solid, _)| solid.faces.iter())
+            .flat_map(|tri| Cmd::tri(&pr, tri, [0; 3], 1, 0.0, 0.0, 1.0))
+            .collect();
+        let mut buf = Buffers::new(px, px);
+        in_bands(&mut buf, px, &|r: &mut Raster| {
+            r.clear([0; 3]);
+            r.perspective = false;
+            cmds.iter().for_each(|c| r.run(c));
+        });
+        // Three samples' width (mm), at least 0.8 mm.
+        let texel = pr.ortho.map_or(1.0, |s| 1.0 / s);
         Shadow {
             pr,
-            depth: r.depth,
+            depth: buf.depth,
             px,
+            slack: (3.0 * texel).max(0.8) as f32,
         }
     }
 
@@ -279,8 +291,10 @@ impl Shadow {
                     continue;
                 }
                 n += 1;
-                // A little slack, so a face does not shadow itself.
-                if z as f32 <= self.depth[sy as usize * self.px + sx as usize] + 0.8 {
+                // Some slack, so a face does not shadow itself: a sun picture's sample covers a
+                // patch of a face that slopes away (stripes, "shadow acne") unless the slack grows
+                // with the patch's size.
+                if z as f32 <= self.depth[sy as usize * self.px + sx as usize] + self.slack {
                     lit += 1;
                 }
             }
@@ -560,7 +574,6 @@ pub fn render_window(
 ) -> Frame {
     let ss = ss.max(1);
     let (bw, bh) = (w * ss, h * ss);
-    let mut r = Raster::new(bw, bh, look.background);
     let mut pr = Projector::new(cam, (full[0] * ss) as f64, (full[1] * ss) as f64);
     pr.cx -= (x * ss) as f64;
     pr.cy -= (y * ss) as f64;
@@ -584,23 +597,6 @@ pub fn render_window(
         .basis();
         f.map(|v| -v)
     };
-    if look.shaded && look.floor {
-        let [lo, hi] = floor_box(scene.bounds);
-        // The floor is the background where the sun reaches it: only the shadows show.
-        r.sun = DIRECT as f32 * sun[2] as f32;
-        let q = [
-            [lo[0], lo[1], 0.0],
-            [hi[0], lo[1], 0.0],
-            [hi[0], hi[1], 0.0],
-            [lo[0], hi[1], 0.0],
-        ];
-        for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
-            r.triangle(&pr, &tri, look.background, FLOOR, 0.0);
-        }
-    }
-    if !look.shaded && look.floor {
-        floor_grid(&mut r, &pr, scene.bounds, look.grid, line_w);
-    }
     // Solid parts first, then the see-through ones over them, farthest first.
     let mut order: Vec<&(Solid, Colours)> = scene.parts.iter().collect();
     let far = |s: &Solid| {
@@ -617,117 +613,173 @@ pub fn render_window(
                 std::cmp::Ordering::Equal
             })
     });
-    for (solid, c) in order {
-        r.alpha = c.alpha as f32;
-        let chosen = selected.contains(&solid.part);
-        let warned = scene.warn.contains(&solid.part);
-        let tint = |rgb: [u8; 3], t: f64| match () {
-            _ if chosen => mix(rgb, look.accent, t),
-            _ if warned => mix(rgb, ALERT, t * 1.5),
-            _ => rgb,
-        };
-        for tri in &solid.faces {
-            let mut n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
-            let base = if dot(n, solid.up).abs() < 0.5 { c.wall } else { c.face };
-            let light = if look.shaded {
-                // The side of the face we see.
-                if dot(n, fwd) > 0.0 {
-                    n = n.map(|v| -v);
-                }
-                let direct = DIRECT * dot(n, sun).max(0.0);
-                r.sun = direct as f32;
-                AMBIENT + 0.08 * dot(n, fwd).abs() + direct
-            } else {
-                0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs()
-            };
-            let rgb = tint(base, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
-            r.triangle(&pr, tri, rgb, solid.part, 0.0);
-        }
-        for tri in &solid.marks {
-            r.triangle(&pr, tri, tint(c.burn, 0.2), solid.part, 2e-4);
-        }
-        for l in &solid.scores {
-            r.line(&pr, l, tint(c.score, 0.2), line_w, 1e-3);
-        }
-        let edge = match () {
-            _ if chosen => look.accent,
-            // Soft edges: enough to read the parts, not a drawing.
-            _ if look.shaded => mix(c.edge, c.face, 0.6),
-            _ => c.edge,
-        };
-        for l in &solid.edges {
-            r.line(&pr, l, edge, line_w, 1e-3);
-        }
-    }
-    r.alpha = 1.0;
+    // The sun's depth picture, made before the picture is split up (the scene keeps it).
+    let mut cache = scene.shadow.borrow_mut();
     if look.shaded {
         // A coarser sun picture while the view moves (one sample per pixel).
         let px = if ss > 1 { 2048 } else { 1024 };
         let key = (sun_at.0 as i64, sun_at.1 as i64, px);
-        let mut cache = scene.shadow.borrow_mut();
         if cache.as_ref().is_none_or(|(k, _)| *k != key) {
             *cache = Some((key, Shadow::new(scene, sun_at, px)));
         }
-        let shadow = &cache.as_ref().unwrap().1;
-        for i in 0..r.rgb.len() {
-            let d = r.depth[i];
-            if r.ids[i] == 0 || !d.is_finite() || r.lit[i] <= 0.0 {
-                continue;
-            }
-            let p = pr.unproject((i % bw) as f64 + 0.5, (i / bw) as f64 + 0.5, d as f64);
-            let seen = shadow.light(p);
-            if seen < 1.0 {
-                // Take away the part of the light the sun gave.
-                let k = (AMBIENT as f32 + r.lit[i] * seen) / (AMBIENT as f32 + r.lit[i]);
-                r.rgb[i] = r.rgb[i].map(|v| (v as f32 * k) as u8);
+    }
+    let shadow = cache.as_ref().filter(|_| look.shaded).map(|(_, s)| s);
+    let (bounds, warn, alerts, names) = (scene.bounds, &scene.warn, &scene.alerts, &scene.names);
+    // Everything projected once, in drawing order; then drawn into bands of rows side by side.
+    let mut cmds: Vec<Cmd> = Vec::new();
+    {
+        if look.shaded && look.floor {
+            let [lo, hi] = floor_box(bounds);
+            // The floor is the background where the sun reaches it: only the shadows show.
+            let lit = DIRECT as f32 * sun[2] as f32;
+            let q = [
+                [lo[0], lo[1], 0.0],
+                [hi[0], lo[1], 0.0],
+                [hi[0], hi[1], 0.0],
+                [lo[0], hi[1], 0.0],
+            ];
+            for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+                cmds.extend(Cmd::tri(&pr, &tri, look.background, FLOOR, 0.0, lit, 1.0));
             }
         }
-    }
-    // Overlaps show through everything.
-    for [lo, hi] in &scene.alerts {
-        let c = |k: usize| {
-            [
-                if k & 1 == 0 { lo[0] } else { hi[0] },
-                if k & 2 == 0 { lo[1] } else { hi[1] },
-                if k & 4 == 0 { lo[2] } else { hi[2] },
-            ]
-        };
-        for (a, b) in [
-            (0, 1),
-            (2, 3),
-            (4, 5),
-            (6, 7),
-            (0, 2),
-            (1, 3),
-            (4, 6),
-            (5, 7),
-            (0, 4),
-            (1, 5),
-            (2, 6),
-            (3, 7),
-        ] {
-            r.line(&pr, &[c(a), c(b)], ALERT, line_w * 2.0, 1.0);
+        if !look.shaded && look.floor {
+            floor_grid(&mut cmds, &pr, bounds, look.grid, line_w);
         }
-    }
-    if look.labels {
-        for (solid, _) in &scene.parts {
-            let (Some([a, b]), Some(name)) = (solid_bounds(solid), scene.names.get(&solid.part))
-            else {
-                continue;
+        for (solid, c) in &order {
+            let alpha = c.alpha as f32;
+            let chosen = selected.contains(&solid.part);
+            let warned = warn.contains(&solid.part);
+            let tint = |rgb: [u8; 3], t: f64| match () {
+                _ if chosen => mix(rgb, look.accent, t),
+                _ if warned => mix(rgb, ALERT, t * 1.5),
+                _ => rgb,
             };
-            if let Some(at) = pr.project([0, 1, 2].map(|k| (a[k] + b[k]) / 2.0)) {
-                r.label([at[0], at[1]], name, 13.0 * ss as f64, look.background);
+            for tri in &solid.faces {
+                let mut n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+                let base = if dot(n, solid.up).abs() < 0.5 { c.wall } else { c.face };
+                let mut lit = 0.0;
+                let light = if look.shaded {
+                    // The side of the face we see.
+                    if dot(n, fwd) > 0.0 {
+                        n = n.map(|v| -v);
+                    }
+                    let direct = DIRECT * dot(n, sun).max(0.0);
+                    lit = direct as f32;
+                    AMBIENT + 0.08 * dot(n, fwd).abs() + direct
+                } else {
+                    0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs()
+                };
+                let rgb = tint(base, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
+                cmds.extend(Cmd::tri(&pr, tri, rgb, solid.part, 0.0, lit, alpha));
+            }
+            for tri in &solid.marks {
+                cmds.extend(Cmd::tri(&pr, tri, tint(c.burn, 0.2), solid.part, 2e-4, 0.0, alpha));
+            }
+            for l in &solid.scores {
+                cmds.extend(Cmd::line(&pr, l, tint(c.score, 0.2), line_w, 1e-3, alpha));
+            }
+            let edge = match () {
+                _ if chosen => look.accent,
+                // Soft edges: enough to read the parts, not a drawing.
+                _ if look.shaded => mix(c.edge, c.face, 0.6),
+                _ => c.edge,
+            };
+            for l in &solid.edges {
+                cmds.extend(Cmd::line(&pr, l, edge, line_w, 1e-3, alpha));
             }
         }
     }
-    r.finish(w, h, ss)
+    let draw = |r: &mut Raster| {
+        r.clear(look.background);
+        r.perspective = pr.ortho.is_none();
+        for c in &cmds {
+            r.run(c);
+        }
+        r.alpha = 1.0;
+        if let Some(shadow) = shadow {
+            for i in 0..r.rgb.len() {
+                let d = r.depth[i];
+                if r.ids[i] == 0 || !d.is_finite() || r.lit[i] <= 0.0 {
+                    continue;
+                }
+                let p = pr.unproject((i % bw) as f64 + 0.5, (r.oy + i / bw) as f64 + 0.5, d as f64);
+                let seen = shadow.light(p);
+                if seen < 1.0 {
+                    // Take away the part of the light the sun gave.
+                    let k = (AMBIENT as f32 + r.lit[i] * seen) / (AMBIENT as f32 + r.lit[i]);
+                    r.rgb[i] = r.rgb[i].map(|v| (v as f32 * k) as u8);
+                }
+            }
+        }
+        // Overlaps show through everything.
+        for [lo, hi] in alerts {
+            let c = |k: usize| {
+                [
+                    if k & 1 == 0 { lo[0] } else { hi[0] },
+                    if k & 2 == 0 { lo[1] } else { hi[1] },
+                    if k & 4 == 0 { lo[2] } else { hi[2] },
+                ]
+            };
+            for (a, b) in [
+                (0, 1),
+                (2, 3),
+                (4, 5),
+                (6, 7),
+                (0, 2),
+                (1, 3),
+                (4, 6),
+                (5, 7),
+                (0, 4),
+                (1, 5),
+                (2, 6),
+                (3, 7),
+            ] {
+                r.line(&pr, &[c(a), c(b)], ALERT, line_w * 2.0, 1.0);
+            }
+        }
+        if look.labels {
+            for (solid, _) in &order {
+                let (Some([a, b]), Some(name)) = (solid_bounds(solid), names.get(&solid.part))
+                else {
+                    continue;
+                };
+                if let Some(at) = pr.project([0, 1, 2].map(|k| (a[k] + b[k]) / 2.0)) {
+                    r.label([at[0], at[1]], name, 13.0 * ss as f64, look.background);
+                }
+            }
+        }
+    };
+    let mut buf = Buffers::new(bw, bh);
+    let bands = in_bands(&mut buf, ss, &draw);
+    buf.finish(w, h, ss, bands)
+}
+
+/// Draw into `buf` in bands of rows side by side, one per thread (a small picture is one band);
+/// a band's height is a multiple of `ss` (whole pixels). Returns how many bands it used.
+fn in_bands(buf: &mut Buffers, ss: usize, draw: &(dyn Fn(&mut Raster) + Sync)) -> usize {
+    let (bw, bh) = (buf.w, buf.rgb.len() / buf.w.max(1));
+    let h = bh / ss.max(1);
+    let threads = std::thread::available_parallelism().map_or(1, |t| t.get());
+    let bands = threads.min((bw * bh / 100_000).max(1)).min(h.max(1));
+    let rows = h.div_ceil(bands) * ss;
+    let parts = buf.bands(rows);
+    if parts.len() == 1 {
+        parts.into_iter().for_each(|mut r| draw(&mut r));
+    } else {
+        std::thread::scope(|scope| {
+            for mut r in parts {
+                scope.spawn(move || draw(&mut r));
+            }
+        });
+    }
+    bands
 }
 
 /// The colour of interference.
 const ALERT: [u8; 3] = [220, 40, 40];
 
 /// Grid lines on the floor every 10 mm (100 mm lines darker), around the parts.
-fn floor_grid(r: &mut Raster, pr: &Projector, b: Option<[V3; 2]>, rgb: [u8; 3], w: f64) {
+fn floor_grid(cmds: &mut Vec<Cmd>, pr: &Projector, b: Option<[V3; 2]>, rgb: [u8; 3], w: f64) {
     let [lo, hi] = b.unwrap_or([[0.0; 3], [100.0, 100.0, 0.0]]);
     let pad = ((hi[0] - lo[0]).max(hi[1] - lo[1]) * 0.25).max(20.0);
     let step = 10.0;
@@ -747,7 +799,7 @@ fn floor_grid(r: &mut Raster, pr: &Projector, b: Option<[V3; 2]>, rgb: [u8; 3], 
         } else {
             rgb
         };
-        r.line(pr, &[[x, y0, 0.0], [x, y1, 0.0]], c, w * 0.75, 1e-3);
+        cmds.extend(Cmd::line(pr, &[[x, y0, 0.0], [x, y1, 0.0]], c, w * 0.75, 1e-3, 1.0));
         x += step;
     }
     let mut y = y0;
@@ -757,78 +809,252 @@ fn floor_grid(r: &mut Raster, pr: &Projector, b: Option<[V3; 2]>, rgb: [u8; 3], 
         } else {
             rgb
         };
-        r.line(pr, &[[x0, y, 0.0], [x1, y, 0.0]], c, w * 0.75, 1e-3);
+        cmds.extend(Cmd::line(pr, &[[x0, y, 0.0], [x1, y, 0.0]], c, w * 0.75, 1e-3, 1.0));
         y += step;
     }
 }
 
+/// A triangle or line projected once and drawn into every band it crosses.
+enum Cmd {
+    Tri {
+        p: [[f64; 3]; 3],
+        rgb: [u8; 3],
+        id: u64,
+        bias: f64,
+        sun: f32,
+        alpha: f32,
+        /// Its rows: lowest and highest y.
+        y: [f64; 2],
+    },
+    Line {
+        p: [[f64; 3]; 2],
+        rgb: [u8; 3],
+        width: f64,
+        bias: f64,
+        alpha: f32,
+        y: [f64; 2],
+    },
+}
+
+impl Cmd {
+    /// A world triangle projected. One that reaches behind the eye is cut a little in front of the
+    /// near plane, so the part in front still shows (and every corner projects).
+    fn tri(pr: &Projector, tri: &[V3; 3], rgb: [u8; 3], id: u64, bias: f64, sun: f32, alpha: f32) -> Vec<Cmd> {
+        let make = |t: &[V3; 3]| {
+            let (Some(a), Some(b), Some(c)) = (pr.project(t[0]), pr.project(t[1]), pr.project(t[2])) else {
+                return None;
+            };
+            let y = [a[1].min(b[1]).min(c[1]), a[1].max(b[1]).max(c[1])];
+            Some(Cmd::Tri { p: [a, b, c], rgb, id, bias, sun, alpha, y })
+        };
+        match make(tri) {
+            Some(c) => vec![c],
+            None if pr.ortho.is_none() => {
+                let side = |p: &V3| dot(sub(*p, pr.eye), pr.f) - NEAR * 1.5;
+                clip_triangle(tri, &side).iter().filter_map(make).collect()
+            }
+            None => Vec::new(),
+        }
+    }
+
+    /// A world line projected, the part behind the eye cut off.
+    fn line(pr: &Projector, l: &[V3; 2], rgb: [u8; 3], width: f64, bias: f64, alpha: f32) -> Option<Cmd> {
+        let l = if pr.ortho.is_none() {
+            let side = |p: &V3| dot(sub(*p, pr.eye), pr.f) - NEAR * 1.5;
+            clip_line(l, &side)?
+        } else {
+            *l
+        };
+        let (a, b) = (pr.project(l[0])?, pr.project(l[1])?);
+        Some(Cmd::Line { p: [a, b], rgb, width, bias, alpha, y: [a[1].min(b[1]), a[1].max(b[1])] })
+    }
+}
+
 /// The colour, depth and part id buffers.
-struct Raster {
+/// A picture's colour, depth, part id and sunlight per sample.
+struct Buffers {
     w: usize,
-    h: usize,
     rgb: Vec<[u8; 3]>,
     depth: Vec<f32>,
     ids: Vec<u64>,
+    lit: Vec<f32>,
+}
+
+impl Buffers {
+    /// Average `ss` × `ss` samples into each pixel, in `bands` bands of rows side by side.
+    fn finish(&self, w: usize, h: usize, ss: usize, bands: usize) -> Frame {
+        let mut rgba = vec![0u8; w * h * 4];
+        let mut ids = vec![0u64; w * h];
+        let rows = h.div_ceil(bands.max(1)).max(1);
+        let n = (ss * ss) as u32;
+        let band = |y0: usize, rgba: &mut [u8], out: &mut [u64]| {
+            for (dy, (line, idl)) in rgba.chunks_mut(w * 4).zip(out.chunks_mut(w)).enumerate() {
+                let y = y0 + dy;
+                for x in 0..w {
+                    let mut sum = [0u32; 3];
+                    for sy in 0..ss {
+                        let row = (y * ss + sy) * self.w + x * ss;
+                        for p in &self.rgb[row..row + ss] {
+                            (0..3).for_each(|k| sum[k] += p[k] as u32);
+                        }
+                    }
+                    let px = &mut line[x * 4..x * 4 + 4];
+                    px[..3].copy_from_slice(&sum.map(|v| (v / n) as u8));
+                    px[3] = 255;
+                    let id = self.ids[(y * ss + ss / 2) * self.w + x * ss + ss / 2];
+                    idl[x] = if id == FLOOR { 0 } else { id };
+                }
+            }
+        };
+        if bands <= 1 {
+            band(0, &mut rgba, &mut ids);
+        } else {
+            let band = &band;
+            std::thread::scope(|scope| {
+                for (k, (c, i)) in rgba.chunks_mut(w * 4 * rows).zip(ids.chunks_mut(w * rows)).enumerate() {
+                    scope.spawn(move || band(k * rows, c, i));
+                }
+            });
+        }
+        Frame { rgba, ids }
+    }
+
+    /// Zeroed (cheap to get from the system); each band fills in the background and an empty
+    /// depth itself (`Raster::clear`), side by side.
+    fn new(w: usize, h: usize) -> Self {
+        Buffers { w, rgb: vec![[0; 3]; w * h], depth: vec![0.0; w * h], ids: vec![0; w * h], lit: vec![0.0; w * h] }
+    }
+
+    /// The picture as bands of `rows` rows, to draw into side by side.
+    fn bands(&mut self, rows: usize) -> Vec<Raster<'_>> {
+        let rows = rows.max(1);
+        let n = self.w * rows;
+        let w = self.w;
+        self.rgb
+            .chunks_mut(n)
+            .zip(self.depth.chunks_mut(n))
+            .zip(self.ids.chunks_mut(n))
+            .zip(self.lit.chunks_mut(n))
+            .enumerate()
+            .map(|(k, (((rgb, depth), ids), lit))| Raster {
+                w,
+                h: rgb.len() / w,
+                oy: k * rows,
+                rgb,
+                depth,
+                ids,
+                lit,
+                perspective: true,
+                sun: 0.0,
+                alpha: 1.0,
+            })
+            .collect()
+    }
+}
+
+/// One band of rows of a picture's buffers, to draw into.
+struct Raster<'a> {
+    w: usize,
+    h: usize,
+    /// The first row of the picture this band holds (rows `oy`..`oy + h`).
+    oy: usize,
+    rgb: &'a mut [[u8; 3]],
+    depth: &'a mut [f32],
+    ids: &'a mut [u64],
     /// Depth is interpolated as 1/z (perspective) or z (parallel).
     perspective: bool,
     /// The sun's share of the light for triangles drawn next, and per sample (shaded look).
     sun: f32,
-    lit: Vec<f32>,
+    lit: &'a mut [f32],
     /// Below 1: what is drawn next is blended over what is there and hides nothing behind it.
     alpha: f32,
 }
 
-impl Raster {
-    fn new(w: usize, h: usize, bg: [u8; 3]) -> Self {
-        Raster {
-            w,
-            h,
-            rgb: vec![bg; w * h],
-            depth: vec![f32::INFINITY; w * h],
-            ids: vec![0; w * h],
-            perspective: true,
-            sun: 0.0,
-            lit: vec![0.0; w * h],
-            alpha: 1.0,
+impl Raster<'_> {
+    /// Background everywhere, nothing in front.
+    fn clear(&mut self, bg: [u8; 3]) {
+        self.rgb.fill(bg);
+        self.depth.fill(f32::INFINITY);
+    }
+
+    /// Draw a line where it is not behind a face (see `Cmd::line`).
+    fn line(&mut self, pr: &Projector, l: &[V3; 2], rgb: [u8; 3], width: f64, bias: f64) {
+        self.perspective = pr.ortho.is_none();
+        if let Some(c) = Cmd::line(pr, l, rgb, width, bias, self.alpha) {
+            self.run(&c);
         }
     }
 
-    /// Fill a triangle where it is nearer than what is there. `bias` pulls it toward the eye
-    /// (a fraction of its depth), so marks on a face win over the face.
-    fn triangle(&mut self, pr: &Projector, tri: &[V3; 3], rgb: [u8; 3], id: u64, bias: f64) {
-        self.perspective = pr.ortho.is_none();
-        let (Some(a), Some(b), Some(c)) =
-            (pr.project(tri[0]), pr.project(tri[1]), pr.project(tri[2]))
-        else {
-            return;
-        };
+    /// Draw one command where it crosses this band.
+    fn run(&mut self, c: &Cmd) {
+        let (top, bottom) = (self.oy as f64, (self.oy + self.h) as f64);
+        match *c {
+            Cmd::Tri { p, rgb, id, bias, sun, alpha, y } if y[1] >= top && y[0] < bottom => {
+                (self.sun, self.alpha) = (sun, alpha);
+                self.fill(p, rgb, id, bias);
+            }
+            Cmd::Line { p, rgb, width, bias, alpha, y } if y[1] >= top - width && y[0] < bottom + width => {
+                self.alpha = alpha;
+                self.stroke(p, rgb, width, bias);
+            }
+            _ => {}
+        }
+    }
+
+    /// Fill a projected triangle where it is nearer than what is there. `bias` pulls it toward the
+    /// eye (a fraction of its depth), so marks on a face win over the face.
+    fn fill(&mut self, [a, b, c]: [[f64; 3]; 3], rgb: [u8; 3], id: u64, bias: f64) {
         let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
         if area.abs() < 1e-12 {
             return;
         }
-        let x0 = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
-        let x1 = (a[0].max(b[0]).max(c[0]).ceil() as isize).min(self.w as isize - 1);
-        let y0 = a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize;
-        let y1 = (a[1].max(b[1]).max(c[1]).ceil() as isize).min(self.h as isize - 1);
-        if x1 < 0 || y1 < 0 {
+        let (top, bottom) = (self.oy as f64, (self.oy + self.h) as f64);
+        let y0 = a[1].min(b[1]).min(c[1]).floor().max(top);
+        let y1 = a[1].max(b[1]).max(c[1]).ceil().min(bottom - 1.0);
+        if y1 < y0 {
             return;
         }
         let q = |p: [f64; 3]| if self.perspective { 1.0 / p[2] } else { p[2] };
         let (qa, qb, qc) = (q(a), q(b), q(c));
         let k = 1.0 - bias;
-        for y in y0..=y1 as usize {
+        // Barycentric weights are linear along a row: w = c + d·x. The row's span is where all
+        // three are at least 0.
+        let (da, db) = ((b[1] - c[1]) / area, (c[1] - a[1]) / area);
+        let dc = -da - db;
+        let wmax = self.w as f64 - 1.0;
+        for y in y0 as usize..=y1 as usize {
             let py = y as f64 + 0.5;
-            for x in x0..=x1 as usize {
+            let ca = (b[0] * (c[1] - py) - c[0] * (b[1] - py)) / area;
+            let cb = (c[0] * (a[1] - py) - a[0] * (c[1] - py)) / area;
+            let cc = 1.0 - ca - cb;
+            let (mut lo, mut hi) = (0.0f64, wmax);
+            for (c0, d) in [(ca, da), (cb, db), (cc, dc)] {
+                // c0 + d·(x + 0.5) ≥ 0
+                if d.abs() < 1e-15 {
+                    if c0 < 0.0 {
+                        hi = -1.0;
+                    }
+                } else if d > 0.0 {
+                    lo = lo.max((-c0 / d - 0.5).ceil());
+                } else {
+                    hi = hi.min((-c0 / d - 0.5).floor());
+                }
+            }
+            if hi < lo {
+                continue;
+            }
+            let row = (y - self.oy) * self.w;
+            for x in lo as usize..=hi as usize {
                 let px = x as f64 + 0.5;
-                let wa = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area;
-                let wb = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
+                let (wa, wb) = (ca + da * px, cb + db * px);
                 let wc = 1.0 - wa - wb;
-                if wa < 0.0 || wb < 0.0 || wc < 0.0 {
+                // Rounding at the span's ends.
+                if wa < -1e-9 || wb < -1e-9 || wc < -1e-9 {
                     continue;
                 }
                 let qi = wa * qa + wb * qb + wc * qc;
                 let z = if self.perspective { 1.0 / qi } else { qi } * k;
-                let i = y * self.w + x;
+                let i = row + x;
                 if self.alpha < 1.0 {
                     if (z as f32) < self.depth[i] {
                         self.rgb[i] = blend(self.rgb[i], rgb, self.alpha);
@@ -844,29 +1070,49 @@ impl Raster {
         }
     }
 
-    /// Draw a line `width` px wide where it is not behind a face (with a depth `bias` toward the eye).
-    fn line(&mut self, pr: &Projector, l: &[V3; 2], rgb: [u8; 3], width: f64, bias: f64) {
-        self.perspective = pr.ortho.is_none();
-        let (Some(a), Some(b)) = (pr.project(l[0]), pr.project(l[1])) else {
-            return;
-        };
-        let steps = ((b[0] - a[0]).abs().max((b[1] - a[1]).abs()).ceil() as usize).clamp(1, 20_000);
+    /// Draw a projected line `width` px wide where it is not behind a face (with a depth `bias`
+    /// toward the eye). Its samples are a fixed step apart along the whole line, so a band or a
+    /// window draws the same pixels as the whole picture.
+    fn stroke(&mut self, [a, b]: [[f64; 3]; 2], rgb: [u8; 3], width: f64, bias: f64) {
         let half = ((width - 1.0) / 2.0).max(0.0);
         let (lo, hi) = (-(half.floor() as isize), half.ceil() as isize);
+        // Only the stretch over this band (with room for the width): t0..t1 along a → b.
+        let m = half + 2.0;
+        let (mut t0, mut t1) = (0.0f64, 1.0f64);
+        for (p, d, min, max) in [
+            (a[0], b[0] - a[0], -m, self.w as f64 + m),
+            (a[1], b[1] - a[1], self.oy as f64 - m, (self.oy + self.h) as f64 + m),
+        ] {
+            if d.abs() < 1e-12 {
+                if p < min || p > max {
+                    return;
+                }
+            } else {
+                let (u, v) = ((min - p) / d, (max - p) / d);
+                t0 = t0.max(u.min(v));
+                t1 = t1.min(u.max(v));
+            }
+        }
+        if t1 < t0 {
+            return;
+        }
+        let n = (b[0] - a[0]).abs().max((b[1] - a[1]).abs()).ceil().max(1.0);
+        let (s0, s1) = ((t0 * n).floor() as usize, (t1 * n).ceil() as usize);
         let q = |p: [f64; 3]| if self.perspective { 1.0 / p[2] } else { p[2] };
         let (qa, qb) = (q(a), q(b));
-        for s in 0..=steps {
-            let t = s as f64 / steps as f64;
+        let (top, bottom) = (self.oy as isize, (self.oy + self.h) as isize);
+        for s in s0..=s1 {
+            let t = s as f64 / n;
             let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
             let qi = qa + (qb - qa) * t;
             let z = (if self.perspective { 1.0 / qi } else { qi }) * (1.0 - bias);
             for dy in lo..=hi {
                 for dx in lo..=hi {
                     let (px, py) = (x.floor() as isize + dx, y.floor() as isize + dy);
-                    if px < 0 || py < 0 || px >= self.w as isize || py >= self.h as isize {
+                    if px < 0 || py < top || px >= self.w as isize || py >= bottom {
                         continue;
                     }
-                    let i = py as usize * self.w + px as usize;
+                    let i = (py - top) as usize * self.w + px as usize;
                     if (z as f32) <= self.depth[i] {
                         self.rgb[i] = blend(self.rgb[i], rgb, self.alpha);
                     }
@@ -883,10 +1129,10 @@ impl Raster {
             return;
         }
         let x0 = a[0].min(b[0]).min(c[0]).floor().max(0.0) as usize;
-        let y0 = a[1].min(b[1]).min(c[1]).floor().max(0.0) as usize;
+        let y0 = a[1].min(b[1]).min(c[1]).floor().max(self.oy as f64) as usize;
         let x1 = (a[0].max(b[0]).max(c[0]).ceil() as isize).min(self.w as isize - 1);
-        let y1 = (a[1].max(b[1]).max(c[1]).ceil() as isize).min(self.h as isize - 1);
-        if x1 < 0 || y1 < 0 {
+        let y1 = (a[1].max(b[1]).max(c[1]).ceil() as isize).min((self.oy + self.h) as isize - 1);
+        if x1 < 0 || y1 < y0 as isize {
             return;
         }
         for y in y0..=y1 as usize {
@@ -895,7 +1141,7 @@ impl Raster {
                 let wa = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area;
                 let wb = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
                 if wa >= 0.0 && wb >= 0.0 && wa + wb <= 1.0 {
-                    self.rgb[y * self.w + x] = rgb;
+                    self.rgb[(y - self.oy) * self.w + x] = rgb;
                 }
             }
         }
@@ -944,28 +1190,6 @@ impl Raster {
         }
     }
 
-    /// Average `ss` × `ss` samples into each pixel.
-    fn finish(self, w: usize, h: usize, ss: usize) -> Frame {
-        let mut rgba = Vec::with_capacity(w * h * 4);
-        let mut ids = Vec::with_capacity(w * h);
-        let n = (ss * ss) as u32;
-        for y in 0..h {
-            for x in 0..w {
-                let mut sum = [0u32; 3];
-                for sy in 0..ss {
-                    for sx in 0..ss {
-                        let p = self.rgb[(y * ss + sy) * self.w + x * ss + sx];
-                        (0..3).for_each(|k| sum[k] += p[k] as u32);
-                    }
-                }
-                rgba.extend(sum.map(|v| (v / n) as u8));
-                rgba.push(255);
-                let id = self.ids[(y * ss + ss / 2) * self.w + x * ss + ss / 2];
-                ids.push(if id == FLOOR { 0 } else { id });
-            }
-        }
-        Frame { rgba, ids }
-    }
 }
 
 /// What `png` draws and from where.
@@ -1535,6 +1759,49 @@ mod tests {
         for y in 0..30 {
             assert_eq!(part.rgba[y * 30 * 4..][..30 * 4], whole.rgba[(y * 60 + 15) * 4..][..30 * 4]);
         }
+    }
+
+    /// Timing on a real project: `SCRIBER_BENCH=file.scrbr cargo test bench_render -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn bench_render() {
+        let Ok(path) = std::env::var("SCRIBER_BENCH") else { return };
+        let d = Document::open(std::path::Path::new(&path)).unwrap();
+        let lib = Library::default();
+        let scene = Scene::new(&d.s, &lib);
+        let far = Camera::fit(scene.bounds, -30.0, 25.0, 1600.0, 1000.0, false);
+        // Close to the foot, looking at its middle.
+        let [lo, hi] = scene.bounds.unwrap();
+        let foot = [(lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0, 40.0];
+        let close = Camera { target: foot, distance: 120.0, ..far };
+        for (name, cam) in [("far", far), ("close", close)] {
+            for (shaded, ss) in [(false, 1), (true, 1), (true, 2)] {
+                let look = Look { shaded, ..Look::default() };
+                render(&scene, &cam, 1600, 1000, ss, &[], &look);
+                let best = (0..7)
+                    .map(|_| {
+                        let t = std::time::Instant::now();
+                        render(&scene, &cam, 1600, 1000, ss, &[], &look);
+                        t.elapsed().as_secs_f64()
+                    })
+                    .fold(f64::MAX, f64::min);
+                println!("{name} shaded={shaded} ss={ss}: {:.0} ms (best of 7)", best * 1000.0);
+            }
+        }
+        let f = render(&scene, &close, 800, 500, 1, &[], &Look { shaded: true, ..Look::default() });
+        let img = image::RgbaImage::from_raw(800, 500, f.rgba).unwrap();
+        img.save(std::env::temp_dir().join("scriber-bench-close.png")).unwrap();
+    }
+
+    #[test]
+    fn a_face_reaching_behind_the_eye_still_shows() {
+        // The eye 5 mm above the plate's top, looking down at a slant: the plate's triangles reach
+        // behind it, and the part in front is drawn (it used to vanish).
+        let (d, id) = panel_doc();
+        let scene = Scene::new(&d.s, &Library::default());
+        let cam = Camera { target: [30.0, 20.0, 3.0], yaw: 0.0, pitch: 40.0, distance: 5.0, ortho: false };
+        let f = render(&scene, &cam, 100, 80, 1, &[], &Look::default());
+        assert!(f.ids.iter().filter(|i| **i == id).count() > 100 * 80 / 2);
     }
 
     #[test]
