@@ -140,7 +140,7 @@ impl App {
         let (names, chosen) = self.variants(cmd);
         let on = self.active_cmd() == Some(cmd);
         let open = self.ribbon.flyout.is_some_and(|f| f.cmd == cmd);
-        let response = sensed_button(ui, Sense::click_and_drag(), true, false, on, Icon::Variant(cmd, chosen), &format!("{label}  "));
+        let response = sensed_button(ui, Sense::click_and_drag(), true, false, on, Icon::Variant(cmd, chosen), &format!("{label}    "));
         let rect = response.rect;
         let c = if ui.is_enabled() { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
         let (x, y) = (rect.right() - 9.0, rect.top() + LARGE_LABEL + 8.0);
@@ -255,8 +255,11 @@ fn cmd_tip(cmd: Option<Cmd>, label: &str) -> String {
 /// A panel: its content in a row of `BODY` height, the title centred under it, a thin line after.
 fn panel<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     let r = ui.vertical(|ui| {
+        // At least as wide as the title, so a short row of buttons doesn't leave it hanging over the line.
+        let title_w = ui.painter().layout_no_wrap(title.to_string(), egui::TextStyle::Small.resolve(ui.style()), Color32::PLACEHOLDER).size().x;
         let row = ui.horizontal_top(|ui| {
             ui.set_min_height(BODY);
+            ui.set_min_width(title_w);
             add(ui)
         });
         let w = row.response.rect.width();
