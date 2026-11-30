@@ -5,7 +5,7 @@
 use super::App;
 use crate::export::render3d::{Spin, suggested_fps};
 use eframe::egui;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 /// The Export PNG window.
@@ -31,7 +31,7 @@ pub(super) struct GifExport {
     /// Play once instead of looping.
     once: bool,
     /// The GIF being made: its message when done.
-    running: Option<Receiver<String>>,
+    running: Option<Receiver<(String, Option<PathBuf>)>>,
 }
 
 impl Default for GifExport {
@@ -98,6 +98,9 @@ impl App {
                     ui.add(egui::DragValue::new(&mut size[0]).range(16..=4096).suffix(" px"));
                     ui.label("×");
                     ui.add(egui::DragValue::new(&mut size[1]).range(16..=4096).suffix(" px"));
+                    if ui.small_button("Turn 90°").on_hover_text("Turn 90°: swap width and height (portrait or landscape)").clicked() {
+                        size.swap(0, 1);
+                    }
                     if let Some(s) = view_size
                         && ui.small_button("As the view").on_hover_text("The 3D view's size, twice over: as sharp as the screen").clicked()
                     {
@@ -124,17 +127,60 @@ impl App {
     pub(super) fn export_3d_png_to(&mut self, path: &Path) {
         let Some(v) = &self.three_d else { return };
         let size = self.png.size.unwrap_or_else(|| v.picture_size());
-        self.message = match v.picture(size).and_then(|b| Ok(std::fs::write(path, b)?)) {
+        let r = v.picture(size).and_then(|b| Ok(std::fs::write(path, b)?));
+        self.exported(path, r.is_ok());
+        self.message = match r {
             Ok(()) => format!("Exported {}", path.display()),
             Err(e) => format!("Export failed: {e}"),
         };
     }
 
+    /// A file was exported (when `ok`): offer to open it or its folder.
+    pub(super) fn exported(&mut self, path: &Path, ok: bool) {
+        if ok {
+            self.exported = Some(path.to_path_buf());
+        }
+    }
+
+    /// After an export: open the file, show its folder, or close.
+    pub(super) fn exported_window(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.exported.clone() else { return };
+        let (mut open, mut done) = (true, false);
+        egui::Window::new("Exported")
+            .id(self.popouts.id("exported"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center())
+            .show(ctx, |ui| {
+                ui.label(path.file_name().map_or_else(|| path.display().to_string(), |f| f.to_string_lossy().into_owned()));
+                if let Some(dir) = path.parent() {
+                    ui.label(egui::RichText::new(dir.display().to_string()).weak().small());
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Open file").clicked() {
+                        self.message = opener(&path, false).map_or_else(|e| format!("Cannot open {}: {e}", path.display()), |()| String::new());
+                        done = true;
+                    }
+                    if ui.button("Show in folder").clicked() {
+                        self.message = opener(&path, true).map_or_else(|e| format!("Cannot open the folder: {e}"), |()| String::new());
+                        done = true;
+                    }
+                    done |= ui.button("Close").clicked();
+                });
+            });
+        if !open || done {
+            self.exported = None;
+        }
+    }
+
     fn gif_window(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.gif.running {
             match rx.try_recv() {
-                Ok(msg) => {
+                Ok((msg, path)) => {
                     self.message = msg;
+                    self.exported = path;
                     self.gif.running = None;
                 }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(std::time::Duration::from_millis(200)),
@@ -159,6 +205,9 @@ impl App {
                         ui.add(egui::DragValue::new(&mut g.size[0]).range(16..=2048).suffix(" px"));
                         ui.label("×");
                         ui.add(egui::DragValue::new(&mut g.size[1]).range(16..=2048).suffix(" px"));
+                        if ui.small_button("Turn 90°").on_hover_text("Turn 90°: swap width and height (portrait or landscape)").clicked() {
+                            g.size.swap(0, 1);
+                        }
                         if let Some(s) = view_size
                             && ui.small_button("As the view").on_hover_text("The 3D view's size").clicked()
                         {
@@ -232,12 +281,51 @@ impl App {
         let path = path.to_path_buf();
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let msg = match job().and_then(|g| Ok(std::fs::write(&path, &g).map(|()| g.len())?)) {
-                Ok(n) => format!("Exported {} ({:.1} MB)", path.display(), n as f64 / 1e6),
-                Err(e) => format!("Export failed: {e}"),
+            let done = match job().and_then(|g| Ok(std::fs::write(&path, &g).map(|()| g.len())?)) {
+                Ok(n) => (format!("Exported {} ({:.1} MB)", path.display(), n as f64 / 1e6), Some(path)),
+                Err(e) => (format!("Export failed: {e}"), None),
             };
-            _ = tx.send(msg);
+            _ = tx.send(done);
         });
         self.gif.running = Some(rx);
     }
+}
+
+/// Open `path` with the system's program for it, or (`folder`) show it in the file manager
+/// (selected where the file manager can do that).
+fn opener(path: &Path, folder: bool) -> std::io::Result<()> {
+    use std::process::Command;
+    let mut c = match (cfg!(windows), cfg!(target_os = "macos"), folder) {
+        (true, _, true) => {
+            let mut c = Command::new("explorer");
+            c.arg(format!("/select,{}", path.display()));
+            c
+        }
+        (true, _, false) => {
+            let mut c = Command::new("cmd");
+            c.args(["/C", "start", ""]).arg(path);
+            c
+        }
+        (_, true, true) => {
+            let mut c = Command::new("open");
+            c.arg("-R").arg(path);
+            c
+        }
+        (_, true, false) => {
+            let mut c = Command::new("open");
+            c.arg(path);
+            c
+        }
+        (_, _, true) => {
+            let mut c = Command::new("xdg-open");
+            c.arg(path.parent().unwrap_or(path));
+            c
+        }
+        (_, _, false) => {
+            let mut c = Command::new("xdg-open");
+            c.arg(path);
+            c
+        }
+    };
+    c.spawn().map(|_| ())
 }

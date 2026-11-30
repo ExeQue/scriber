@@ -217,6 +217,8 @@ struct App {
     three_d: Option<view3d::View3d>,
     /// The pre-flight check and its window.
     check: check_panel::Check,
+    /// The file just exported: a window offers to open it or its folder.
+    exported: Option<PathBuf>,
     /// The Export GIF window and the GIF being made.
     gif: export_3d::GifExport,
     /// The Export PNG window.
@@ -382,6 +384,7 @@ impl App {
             preview: None,
             three_d: None,
             check: check_panel::Check::default(),
+            exported: None,
             gif: export_3d::GifExport::default(),
             png: export_3d::PngExport::default(),
             shift: false,
@@ -522,7 +525,9 @@ impl App {
     fn export_svg_to(&mut self, id: u64, path: &Path) {
         let Some(doc) = self.ws.get(id) else { return };
         let svg = export::svg(&doc.lock().s, false);
-        self.message = match std::fs::write(path, svg) {
+        let r = std::fs::write(path, svg);
+        self.exported(path, r.is_ok());
+        self.message = match r {
             Ok(()) => format!("{} {}", "Exported", path.display()),
             Err(e) => format!("{}: {e}", "Export failed"),
         };
@@ -535,7 +540,9 @@ impl App {
     fn export_stl_to(&mut self, id: u64, path: &Path) {
         let Some(doc) = self.ws.get(id) else { return };
         let out = export::stl::stl(&doc.lock().s, &crate::library::get().clone(), &[]);
-        self.message = match out.and_then(|b| Ok(std::fs::write(path, b)?)) {
+        let r = out.and_then(|b| Ok(std::fs::write(path, b)?));
+        self.exported(path, r.is_ok());
+        self.message = match r {
             Ok(()) => format!("Exported {}", path.display()),
             Err(e) => format!("Export failed: {e}"),
         };
@@ -559,7 +566,9 @@ impl App {
     fn export_dxf_to(&mut self, id: u64, path: &Path) {
         let Some(doc) = self.ws.get(id) else { return };
         let out = export::dxf::dxf(&doc.lock().s, false);
-        self.message = match out.and_then(|o| std::fs::write(path, &o.bytes).map(|()| o).map_err(|e| e.to_string())) {
+        let r = out.and_then(|o| std::fs::write(path, &o.bytes).map(|()| o).map_err(|e| e.to_string()));
+        self.exported(path, r.is_ok());
+        self.message = match r {
             Ok(o) if o.skipped == 0 => format!("Exported {} ({} entities on {} layers)", path.display(), o.entities, o.layers),
             Ok(o) => format!("Exported {} ({} entities on {} layers); {} images left out", path.display(), o.entities, o.layers, o.skipped),
             Err(e) => format!("Export failed: {e}"),
@@ -573,7 +582,9 @@ impl App {
     fn export_png_to(&mut self, id: u64, path: &Path) {
         let Some(doc) = self.ws.get(id) else { return };
         let state = doc.lock().s.clone();
-        self.message = match export::png(&state, 254.0, false).and_then(|png| Ok(std::fs::write(path, png)?)) {
+        let r = export::png(&state, 254.0, false).and_then(|png| Ok(std::fs::write(path, png)?));
+        self.exported(path, r.is_ok());
+        self.message = match r {
             Ok(()) => format!("{} {} (254 DPI)", "Exported", path.display()),
             Err(e) => format!("{}: {e}", "Export failed"),
         };
@@ -589,7 +600,9 @@ impl App {
         let path = path.with_extension("xs");
         let name = path.file_stem().map_or("Scriber".into(), |s| s.to_string_lossy().into_owned());
         let lib = crate::library::get().clone(); // not locked while xs renders the cover (it locks the library)
-        self.message = match export::xs(&state, &lib, &name, true).and_then(|x| Ok((std::fs::write(&path, &x.bytes)?, x))) {
+        let r = export::xs(&state, &lib, &name, true).and_then(|x| Ok((std::fs::write(&path, &x.bytes)?, x)));
+        self.exported(&path, r.is_ok());
+        self.message = match r {
             Ok(((), x)) if x.skipped.is_empty() => format!("Exported {} ({} elements)", path.display(), x.elements),
             Ok(((), x)) => format!("Exported {} ({} elements); left out: {}", path.display(), x.elements, x.skipped.join("; ")),
             Err(e) => format!("{}: {e}", "Export failed"),
@@ -823,7 +836,7 @@ impl eframe::App for App {
 
 
         let (svg, dxf) = (self.svg_dialog.is_some(), self.dxf_dialog.is_some());
-        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("gif", self.gif.open), ("png", self.png.open), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
+        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("gif", self.gif.open), ("png", self.png.open), ("exported", self.exported.is_some()), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
         if self.show_layers {
             self.layers_dialog(&ctx);
         }
@@ -835,6 +848,7 @@ impl eframe::App for App {
         }
         self.check_window(&ctx);
         self.export_3d_windows(&ctx);
+        self.exported_window(&ctx);
         if self.show_shortcuts {
             self.shortcuts_window(&ctx);
         }
