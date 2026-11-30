@@ -27,6 +27,26 @@ shape is used instead, even on the No output layer. Images are not shown in 3D.
 part with its own thickness set to the dowel's length (140 mm, say). It is never lasered, but it shows
 in 3D, and an **Insert** mate puts it through its holes.
 
+### Axles
+
+An axle is a bought part like the dowel: a round rod that other parts turn on or are fixed to, such as
+the shaft that carries a windmill's sails.
+
+1. Draw the rod's end as a circle on the No output layer (Ø8 mm for an 8 mm dowel) and make it a part
+   with its own thickness set to the rod's length.
+2. Draw the holes in the parts it goes through. A hole the size of the rod (8.0 mm) holds tight once
+   the laser's kerf is gone; for a part that must turn, make the hole 0.3–0.5 mm larger.
+3. Add an **Insert** mate from the hole of a part that stays (a wall, the cap) to the end of the rod.
+   The rod lines up with the hole.
+4. Add an **Insert** mate from the rod to every part on it (sail arms, spacer rings, an end cap).
+   The **Offset** sets how far along the rod each part sits, measured from the rod's end, so the
+   parts keep their places when the rod gets longer or shorter.
+5. Spacer rings (a washer: a circle with the rod's hole in it) keep turning parts apart; an end cap
+   with a tight hole, glued on, holds them on the rod.
+
+Turn on **Interference** to check it: a rod in holes of its own size touches, but does not overlap.
+An overlap means the hole is too small or the rod is placed off its axis.
+
 ## The 3D view
 
 **3D view** (3D tab, or View tab) shows the assembly in place of the canvas; press it again to go
@@ -109,7 +129,7 @@ or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels pi
   Slots drawn a little narrower than the material, for a tight glued fit, show up here too: the
   overlap is the fit, not a mistake.
 - **Labels** writes each part's number and name on it.
-- **Explode** moves the parts apart from the middle, to see how they go together; set the amount
+- **Explode** moves the parts apart, sideways from the middle and up from the floor, to see how they go together; set the amount
   under **Show** in the panel.
 - **Section** (under **Show**) cuts the assembly open at a plane square to X, Y or Z, to see a tab
   sitting in its slot.

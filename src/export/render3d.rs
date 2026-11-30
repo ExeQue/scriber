@@ -362,8 +362,8 @@ impl Scene {
             .collect();
     }
 
-    /// A copy with every part moved away from the middle of the assembly, `factor` times its
-    /// distance from it (an exploded view; 0 = as assembled).
+    /// A copy with every part moved away from the assembly's middle sideways and from its bottom
+    /// upward, `factor` times its distance from there (an exploded view; 0 = as assembled).
     pub fn exploded(&self, factor: f64) -> Scene {
         let Some([lo, hi]) = self.bounds else {
             return self.copy();
@@ -374,7 +374,10 @@ impl Scene {
             let Some([a, b]) = solid_bounds(solid) else {
                 continue;
             };
-            let d = [0, 1, 2].map(|k| ((a[k] + b[k]) / 2.0 - mid[k]) * factor);
+            // Sideways from the middle, but up from the bottom: nothing goes through the floor,
+            // and stacked layers spread upward.
+            let from = [mid[0], mid[1], lo[2]];
+            let d = [0, 1, 2].map(|k| ((a[k] + b[k]) / 2.0 - from[k]) * factor);
             let shift = |p: &mut V3| (0..3).for_each(|k| p[k] += d[k]);
             solid
                 .faces
