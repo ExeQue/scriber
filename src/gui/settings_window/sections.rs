@@ -8,6 +8,27 @@ use eframe::egui::{self, DragValue, RichText};
 impl App {
     pub(super) fn appearance_section(&mut self, ui: &mut egui::Ui) {
         section(ui, "Theme", "The colours of the window and the canvas. Theme files live in the themes folder.", |ui| self.theme.picker(ui));
+        self.screen_size_section(ui);
+    }
+
+    /// Calibrate 1:1 zoom: drag until the box is as wide as a credit card held to the screen.
+    fn screen_size_section(&mut self, ui: &mut egui::Ui) {
+        use super::super::zoom::{CARD_MM, POINTS_PER_MM};
+        section(ui, "Screen size", "For 1:1 zoom. Hold a credit card (85.6 mm) to the screen and drag until the box is just as wide.", |ui| {
+            let ppp = ui.ctx().pixels_per_point();
+            let mut px = self.screen_px_per_mm.unwrap_or(POINTS_PER_MM * ppp);
+            ui.horizontal(|ui| {
+                if ui.add(egui::Slider::new(&mut px, 2.0..=20.0).step_by(0.01).suffix(" px/mm")).changed() {
+                    self.screen_px_per_mm = Some(px);
+                }
+                if ui.add_enabled(self.screen_px_per_mm.is_some(), egui::Button::new("Reset")).on_hover_text("Back to 96 DPI").clicked() {
+                    self.screen_px_per_mm = None;
+                }
+            });
+            let mm = px / ppp;
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(CARD_MM * mm, 53.98 * mm), egui::Sense::hover());
+            ui.painter().rect_stroke(rect, 3.0 * mm, egui::Stroke::new(1.0, ui.visuals().strong_text_color()), egui::StrokeKind::Inside);
+        });
     }
 
     pub(super) fn aids_section(&mut self, ui: &mut egui::Ui) {

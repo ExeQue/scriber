@@ -84,7 +84,7 @@ mod tests {
         for ppp in [1.0f32, 1.25, 1.5, 2.0] {
             // 0.5 % to 400 % (100 % = 3.78 points per mm) in 0.25 % steps.
             for step in 2..=1600 {
-                let zoom = step as f32 * 0.25 / 100.0 * 3.78;
+                let zoom = step as f32 * 0.25 / 100.0 * crate::gui::zoom::POINTS_PER_MM;
                 let tol = crate::gui::canvas::curve_tol(zoom, ppp);
                 let line = &cache.get(&item, false, tol).outline[0];
                 // Vertices sit on the circle; the chords sag inside it the most at their middles.

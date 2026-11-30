@@ -20,6 +20,9 @@ impl App {
                 if self.small(ui, false, Icon::Glyph(crate::gui::lucide::ZOOM_IN), "Selection", "Zoom to the selected shapes") {
                     self.zoom_selection();
                 }
+                if self.small(ui, false, Icon::Glyph(crate::gui::lucide::RULER), "1:1", "Real size: 10 mm in the drawing is 10 mm on the screen\nCalibrate in Settings → Appearance\nShortcut: Ctrl+1") {
+                    self.zoom_real_size();
+                }
             });
         });
         panel(ui, "Laser", |ui| {

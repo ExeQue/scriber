@@ -179,6 +179,9 @@ impl App {
             if ui.button("Show whole material").clicked() {
                 self.view.zoom_extents();
             }
+            if ui.button("1:1 (real size)").clicked() {
+                self.zoom_real_size();
+            }
         });
     }
 

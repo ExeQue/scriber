@@ -300,8 +300,13 @@ impl App {
                     r.context_menu(|ui| self.polar_menu(ui));
                 }
             }
-            // 96 DPI screen: 3.78 px per mm is 100 %.
-            ui.label(format!("{:.0} %", self.view.zoom / 3.78 * 100.0));
+            // 96 DPI screen: 3.78 points per mm is 100 %.
+            let real = super::zoom::real_size_zoom(self.screen_px_per_mm, self.ppp);
+            let one_to_one = if (self.view.zoom / real - 1.0).abs() < 0.005 { " (1:1)" } else { "" };
+            let zoom = format!("{:.0} %{one_to_one}", self.view.zoom / super::zoom::POINTS_PER_MM * 100.0);
+            if ui.add(egui::Label::new(zoom).sense(egui::Sense::click())).on_hover_text("Click for 1:1: the drawing at its real size (Ctrl+1)").clicked() {
+                self.zoom_real_size();
+            }
             if let Some(p) = pointer {
                 ui.label(RichText::new(format!("{:>8.2}, {:>8.2}", p[0], p[1])).monospace());
             }

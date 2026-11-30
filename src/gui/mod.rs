@@ -237,6 +237,10 @@ struct App {
     auto_sync: bool,
     /// The open Settings dialog and its page.
     settings: Option<settings_window::Section>,
+    /// The screen's physical pixels per mm for 1:1 zoom (Settings → Appearance); None = 96 DPI.
+    screen_px_per_mm: Option<f32>,
+    /// egui's pixels per point this frame (UI scale), for 1:1 zoom.
+    ppp: f32,
 }
 
 pub fn run(file: Option<PathBuf>) -> anyhow::Result<()> {
@@ -380,6 +384,8 @@ impl App {
             reopen_files: true,
             auto_sync: true,
             settings: None,
+            screen_px_per_mm: None,
+            ppp: 1.0,
         }
     }
 
@@ -731,6 +737,7 @@ impl eframe::App for App {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        self.ppp = ctx.pixels_per_point();
         self.theme.update(&ctx);
         self.dialog_answer();
         self.follow_active();
@@ -826,7 +833,7 @@ impl eframe::App for App {
 
 /// Converting between screen pixels and material millimetres.
 impl App {
-    /// Ctrl +/− zoom in and out on the middle of the view, Ctrl+0 shows everything.
+    /// Ctrl +/− zoom in and out on the middle of the view, Ctrl+0 shows everything, Ctrl+1 is 1:1.
     fn zoom_keys(&mut self, ctx: &egui::Context) {
         if ctx.text_edit_focused() {
             return;
@@ -836,6 +843,9 @@ impl App {
             1.25
         } else if consume(Key::Minus) {
             0.8
+        } else if self.three_d.is_none() && consume(Key::Num1) {
+            self.zoom_real_size();
+            return;
         } else if consume(Key::Num0) {
             match &mut self.three_d {
                 Some(v) => v.fit(),

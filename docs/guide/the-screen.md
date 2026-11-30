@@ -61,11 +61,27 @@ every change applies at once and is kept for next time, and **Close** (or Esc) c
 
 | Section | Settings |
 |---|---|
-| **Appearance** | The theme, with a swatch for each, whether Omarchy was found, **Save current as theme…**, **Open themes folder** and **Reload** |
+| **Appearance** | The theme, with a swatch for each, whether Omarchy was found, **Save current as theme…**, **Open themes folder** and **Reload**; **Screen size**, which calibrates [1:1 zoom](#zoom) |
 | **Drawing aids** | GRID, SNAP, ORTHO, POLAR, OSNAP, OTRACK and INFER as they start (the status bar still turns them on and off), POLAR's angle step and extra angles, guide lines and measure on hover |
 | **Files** | Reopen the files that were open when Scriber closed (on by default); the recent files list, and **Clear the list** |
 | **Library** | Sync the library sources at start (on by default; each source at most once a day), and **Open Machines & materials…** |
 | **AI agents** | Whether the MCP server runs and on which port, **Connect AI agents…**, and Show the command line |
+
+## Zoom
+
+The mouse wheel zooms on the pointer; a double-click on the wheel, <kbd>Z</kbd> or
+<kbd>Ctrl</kbd>+<kbd>0</kbd> shows the whole material, and <kbd>Ctrl</kbd>+<kbd>+</kbd> /
+<kbd>Ctrl</kbd>+<kbd>−</kbd> zoom on the middle of the view. The View tab's Zoom group, the
+right-click menu's *View ▸* and the ZOOM command (*Window*, *All*, *Previous*, *Selection*,
+*Real*) have the rest.
+
+**1:1** (<kbd>Ctrl</kbd>+<kbd>1</kbd>, the View tab, *View ▸ 1:1 (real size)*, or a click on the
+zoom % in the status bar) shows the drawing at its real size: 10 mm in the drawing measures 10 mm
+with a ruler held to the screen. The status bar then shows *(1:1)* after the %. 100 % assumes a
+96 DPI screen, which few are, so calibrate 1:1 once in Settings → Appearance → **Screen size**:
+hold a credit card (85.6 mm wide) to the screen and drag the slider until the box is just as wide.
+The value is in screen pixels per mm, so it stays right when you change the UI scale; **Reset**
+goes back to 96 DPI.
 
 ## Themes
 
@@ -223,6 +239,8 @@ Other keys:
 | Esc | Cancel the command (back to Select), or clear the selection |
 | Enter / Space | Finish, or repeat the last command |
 | Space + drag | Pan the view |
+| Ctrl++ / Ctrl+− / Ctrl+0 | Zoom in / out / show everything (also in 3D) |
+| Ctrl+1 | Zoom 1:1, the drawing at its real size (see [Zoom](#zoom)) |
 | Shift+Space | Cycle through overlapping shapes |
 | Arrow keys | Nudge the selection 1 mm (with Shift 10 mm) |
 | Backspace | Delete the selection |

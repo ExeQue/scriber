@@ -51,6 +51,7 @@ const OTHER: &[(&str, &str)] = &[
     ("Enter / Space", "Finish, or repeat the last command"),
     ("Space + drag", "Pan the view"),
     ("Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in / out / show everything (also in 3D)"),
+    ("Ctrl+1", "Zoom 1:1: the drawing at its real size (calibrate in Settings → Appearance)"),
     ("Shift+Space", "Cycle through overlapping shapes"),
     ("Arrow keys", "Nudge the selection 1 mm (with Shift 10 mm)"),
     ("Backspace", "Delete the selection"),

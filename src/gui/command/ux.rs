@@ -266,6 +266,10 @@ impl App {
                 }
                 self.end();
             }
+            Entry::Word(w) if is_option(&w, "Real") => {
+                self.zoom_real_size();
+                self.end();
+            }
             Entry::Word(w) if is_option(&w, "Window") => {}
             Entry::Point(p) => {
                 self.draft.push(p);
@@ -274,7 +278,7 @@ impl App {
                     self.end();
                 }
             }
-            _ => return Err("Click two corners of the area to show, or answer All, Previous or Selection.".into()),
+            _ => return Err("Click two corners of the area to show, or answer All, Previous, Selection or Real (1:1, real size).".into()),
         }
         Ok(())
     }
@@ -297,7 +301,7 @@ impl App {
         }
         let n = self.draft.len();
         match cmd {
-            Cmd::Zoom if n == 0 => "Specify corner of window or [All/Previous/Selection]:".into(),
+            Cmd::Zoom if n == 0 => "Specify corner of window or [All/Previous/Selection/Real]:".into(),
             Cmd::Zoom => "Specify opposite corner:".into(),
             Cmd::QuickSelect => "Choose what to select, then Select (Enter):".into(),
             Cmd::Xline | Cmd::Ray | Cmd::Centerline | Cmd::Centermark => self.guide_prompt(cmd),
@@ -321,6 +325,9 @@ impl App {
                     }
                     if ui.button("Selection").clicked() {
                         self.answer(Entry::Word("SELECTION".into()), None);
+                    }
+                    if ui.button("1:1").on_hover_text("Real size").clicked() {
+                        self.answer(Entry::Word("REAL".into()), None);
                     }
                 });
                 ui.label(RichText::new("Or drag a box around the part to show.").small().weak());

@@ -34,6 +34,8 @@ pub struct Settings {
     pub auto_sync: bool,
     /// Import DXF: the op last picked per DXF layer name (null = skipped).
     dxf_ops: std::collections::BTreeMap<String, Option<crate::model::Op>>,
+    /// Physical pixels per mm of the screen, for 1:1 zoom; null = not calibrated (96 DPI).
+    screen_px_per_mm: Option<f32>,
 }
 
 impl Default for Settings {
@@ -60,6 +62,7 @@ impl Default for Settings {
             reopen_files: true,
             auto_sync: true,
             dxf_ops: Default::default(),
+            screen_px_per_mm: None,
         }
     }
 }
@@ -110,6 +113,7 @@ impl App {
             reopen_files: self.reopen_files,
             auto_sync: self.auto_sync,
             dxf_ops: self.dxf_ops.clone(),
+            screen_px_per_mm: self.screen_px_per_mm,
         }
     }
 
@@ -123,7 +127,7 @@ impl App {
         self.theme.choice = s.theme.clone();
         self.ws.set_recent(s.recent.clone());
         self.dxf_ops = s.dxf_ops.clone();
-        (self.reopen_files, self.auto_sync) = (s.reopen_files, s.auto_sync);
+        (self.reopen_files, self.auto_sync, self.screen_px_per_mm) = (s.reopen_files, s.auto_sync, s.screen_px_per_mm);
         self.saved_settings = s;
     }
 
@@ -144,7 +148,7 @@ mod tests {
 
     #[test]
     fn settings_survive_a_restart() {
-        let s = Settings { theme: Choice::File("mine".into()), reopen_files: false, auto_sync: false, polar_step: 7.5, polar_extra: vec![63.0], ..Default::default() };
+        let s = Settings { theme: Choice::File("mine".into()), reopen_files: false, auto_sync: false, polar_step: 7.5, polar_extra: vec![63.0], screen_px_per_mm: Some(6.4), ..Default::default() };
         let back: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
         assert!(back == s);
         // Settings saved before themes and the Settings dialog existed: the defaults for what is new.
@@ -156,7 +160,7 @@ mod tests {
     #[test]
     fn the_app_keeps_what_it_is_given() {
         let mut app = App::new(crate::model::Workspace::new(crate::model::Document::default()), Err(String::new()));
-        let s = Settings { reopen_files: false, auto_sync: false, show_cmdline: true, polar_extra: vec![7.5], ..Default::default() };
+        let s = Settings { reopen_files: false, auto_sync: false, show_cmdline: true, polar_extra: vec![7.5], screen_px_per_mm: Some(4.2), ..Default::default() };
         app.apply_settings(s.clone());
         assert!(app.current_settings() == s && app.polar_extra_text == "7.5");
     }
