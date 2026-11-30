@@ -1930,7 +1930,7 @@ mod tests {
             color: Some([220, 180, 130]),
             burn_colour: None,
             settings: vec![],
-            texture: Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5 }),
+            texture: Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5, tiling: Default::default() }),
         });
         d.s.material = Some("m".into());
         // An engraved square on the left half of the plate.

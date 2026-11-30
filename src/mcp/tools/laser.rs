@@ -64,6 +64,9 @@ pub struct SetMaterialTexture {
     pub size: Option<[f64; 2]>,
     /// How strong the bump map looks, 0 to 1; default 0.5.
     pub bump_strength: Option<f64>,
+    /// How the pictures continue beyond size, across and down: repeat (default) or mirror (every
+    /// other copy mirrored, so copies meet without a seam).
+    pub tiling: Option<crate::library::textures::Tiling>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -227,7 +230,7 @@ impl Server {
         }
     }
 
-    #[tool(description = "Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond. Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). \"\" removes a picture; with neither left the texture goes. Returns the material.")]
+    #[tool(description = "Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond (tiling: mirror mirrors every other copy, so they meet without a seam). Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). \"\" removes a picture; with neither left the texture goes. Returns the material.")]
     fn set_material_texture(&self, Parameters(p): Parameters<SetMaterialTexture>) -> ToolResult {
         use crate::library::textures::{self, Texture};
         let keep = |path: &Option<String>| -> Result<Option<Option<String>>, String> {
@@ -248,7 +251,7 @@ impl Server {
             let mut m = lib.material(&p.material).cloned().ok_or(format!("no material with id {}", p.material))?;
             let mut t = match (m.texture.take(), p.size) {
                 (Some(t), _) => t,
-                (None, Some(size)) => Texture { image: None, bump: None, size, bump_strength: 0.5 },
+                (None, Some(size)) => Texture { image: None, bump: None, size, bump_strength: 0.5, tiling: Default::default() },
                 (None, None) => return Err("give size: the mm the texture covers on the sheet".into()),
             };
             if let Some(i) = image {
@@ -259,6 +262,7 @@ impl Server {
             }
             t.size = p.size.unwrap_or(t.size);
             t.bump_strength = p.bump_strength.unwrap_or(t.bump_strength).clamp(0.0, 1.0);
+            t.tiling = p.tiling.unwrap_or(t.tiling);
             m.texture = (t.image.is_some() || t.bump.is_some()).then_some(t);
             lib.put_material(m.clone());
             Ok(m)

@@ -46,7 +46,8 @@ notes and where the numbers came from.
 **Texture** sets how the material's surface looks in the [3D view](./3d-assembly): a **picture** of
 it (a photo or scan, PNG or JPEG) and/or a **bump map** (a greyscale picture of its height, light =
 high) that gives it grain or roughness, with how strong the bump looks. **Size** is how much of the
-sheet the pictures cover; they repeat beyond it and lie on the sheet as it is cut, so neighbouring
+sheet the pictures cover; beyond it they **repeat**, or **mirror** (every other copy mirrored across
+and down, so the copies meet without a seam). They lie on the sheet as it is cut, so neighbouring
 parts continue the grain. Engraving and scores darken the texture as the burn colour darkens the
 plain sheet; the cut walls keep their colour. Scriber keeps a copy of each picture in its config
 folder (`textures/`), so moving the original does not matter, and the pictures go along when you

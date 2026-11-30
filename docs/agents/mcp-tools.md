@@ -952,7 +952,7 @@ Add or replace a material's setting for one machine, laser module and operation 
 
 ## set_material_texture
 
-Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond. Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). "" removes a picture; with neither left the texture goes. Returns the material.
+Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond (tiling: mirror mirrors every other copy, so they meet without a seam). Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). "" removes a picture; with neither left the texture goes. Returns the material.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -961,6 +961,7 @@ Give a material a texture for the 3D view: a picture of its surface (image) and/
 | `bump` | string |  | A greyscale height map (light = high) for grain or roughness (absolute path); "" removes it. |
 | `size` | number[] |  | The size in mm the pictures cover on the sheet, [width, height]; they repeat beyond it. Needed the first time. |
 | `bump_strength` | number |  | How strong the bump map looks, 0 to 1; default 0.5. |
+| `tiling` | [Tiling](#type-tiling) |  | How the pictures continue beyond size, across and down: repeat (default) or mirror (every other copy mirrored, so copies meet without a seam). |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |
 
 ## set_notes
@@ -1600,6 +1601,14 @@ How the tabs are spread along each contour.
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `size` | number | yes | Length of each tab (the piece left uncut) in mm. |
+
+### Tiling {#type-tiling}
+
+How a texture continues beyond its size.
+
+One of: `repeat` \| `mirror`
+- `repeat`: The same picture again.
+- `mirror`: Every other copy mirrored, so neighbouring copies meet without a seam.
 
 ### Track {#type-track}
 

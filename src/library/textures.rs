@@ -27,6 +27,26 @@ pub struct Texture {
     /// How strong the bump map looks, 0 to 1.
     #[serde(default = "half")]
     pub bump_strength: f64,
+    /// How the pictures continue beyond `size`, across and down alike.
+    #[serde(default, skip_serializing_if = "Tiling::is_repeat")]
+    pub tiling: Tiling,
+}
+
+/// How a texture continues beyond its size.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Tiling {
+    /// The same picture again.
+    #[default]
+    Repeat,
+    /// Every other copy mirrored, so neighbouring copies meet without a seam.
+    Mirror,
+}
+
+impl Tiling {
+    fn is_repeat(&self) -> bool {
+        *self == Tiling::Repeat
+    }
 }
 
 fn half() -> f64 {
@@ -100,6 +120,7 @@ pub struct Loaded {
     pub bump: Option<image::GrayImage>,
     pub size: [f64; 2],
     pub strength: f64,
+    pub tiling: Tiling,
 }
 
 impl Loaded {
@@ -135,18 +156,28 @@ impl Loaded {
         Some([dx * self.strength, dy * self.strength])
     }
 
-    /// The four pixels around sheet point (x, y) in a `w` × `h` picture covering `size` (repeating):
-    /// columns a, b, rows c, d, and how far between them.
+    /// The four pixels around sheet point (x, y) in a `w` × `h` picture covering `size` (repeated
+    /// or mirrored beyond it): columns a, b, rows c, d, and how far between them.
     fn corners(&self, w: u32, h: u32, x: f64, y: f64) -> [f64; 6] {
-        let u = (x / self.size[0]).rem_euclid(1.0) * w as f64 - 0.5;
-        let v = (y / self.size[1]).rem_euclid(1.0) * h as f64 - 0.5;
+        let u = x / self.size[0] * w as f64 - 0.5;
+        let v = y / self.size[1] * h as f64 - 0.5;
         let (a, c) = (u.floor(), v.floor());
-        let wrap = |i: f64, n: u32| i.rem_euclid(n as f64);
+        let wrap = |i: f64, n: u32| {
+            let n = n as f64;
+            match self.tiling {
+                Tiling::Repeat => i.rem_euclid(n),
+                // Pixel i of a copy mirrored every other time: 0..n, then n-1 down to 0.
+                Tiling::Mirror => {
+                    let p = i.rem_euclid(2.0 * n);
+                    if p < n { p } else { 2.0 * n - 1.0 - p }
+                }
+            }
+        };
         [wrap(a, w), wrap(a + 1.0, w), wrap(c, h), wrap(c + 1.0, h), u - a, v - c]
     }
 }
 
-type Key = (Option<String>, Option<String>, [u64; 2], u64);
+type Key = (Option<String>, Option<String>, [u64; 2], u64, Tiling);
 
 static CACHE: LazyLock<parking_lot::Mutex<HashMap<Key, Option<Arc<Loaded>>>>> = LazyLock::new(Default::default);
 
@@ -156,14 +187,14 @@ pub fn load(t: &Texture) -> Option<Arc<Loaded>> {
     if !(t.size[0] > 0.0 && t.size[1] > 0.0) {
         return None;
     }
-    let key = (t.image.clone(), t.bump.clone(), t.size.map(f64::to_bits), t.bump_strength.to_bits());
+    let key = (t.image.clone(), t.bump.clone(), t.size.map(f64::to_bits), t.bump_strength.to_bits(), t.tiling);
     if let Some(l) = CACHE.lock().get(&key) {
         return l.clone();
     }
     let read = |name: &Option<String>| name.as_deref().and_then(find).and_then(|p| image::open(p).ok());
     let image = read(&t.image).map(|i| i.to_rgb8());
     let bump = read(&t.bump).map(|i| i.to_luma8());
-    let loaded = (image.is_some() || bump.is_some()).then(|| Arc::new(Loaded { image, bump, size: t.size, strength: t.bump_strength.clamp(0.0, 1.0) }));
+    let loaded = (image.is_some() || bump.is_some()).then(|| Arc::new(Loaded { image, bump, size: t.size, strength: t.bump_strength.clamp(0.0, 1.0), tiling: t.tiling }));
     CACHE.lock().insert(key, loaded.clone());
     loaded
 }
@@ -186,12 +217,16 @@ mod tests {
         assert_eq!(add_bytes(&png([200, 100, 50])).unwrap(), name, "the same picture, the same name");
         assert!(add_bytes(b"not a picture").is_err());
         assert!(!valid_name("../../etc/passwd.png") && find("../x.png").is_none());
-        let t = Texture { image: Some(name), bump: None, size: [40.0, 40.0], bump_strength: 0.5 };
+        let t = Texture { image: Some(name), bump: None, size: [40.0, 40.0], bump_strength: 0.5, tiling: Default::default() };
         let l = load(&t).unwrap();
         // The left half is the colour, the right half black, and it repeats every 40 mm.
         let c = l.colour(5.0, 5.0).unwrap();
         assert!((c[0] - 200.0).abs() < 1.0 && (c[2] - 50.0).abs() < 1.0, "{c:?}");
         assert!(l.colour(45.0, 5.0).unwrap()[0] > 190.0 && l.colour(35.0, 5.0).unwrap()[0] < 10.0);
         assert!(l.slope(5.0, 5.0).is_none());
+        // Mirrored: the next copy starts with what the last one ended with (black), no seam.
+        let m = load(&Texture { tiling: Tiling::Mirror, ..t }).unwrap();
+        assert!(m.colour(45.0, 5.0).unwrap()[0] < 10.0 && m.colour(75.0, 5.0).unwrap()[0] > 190.0);
+        assert!(m.colour(-5.0, 5.0).unwrap()[0] > 190.0, "mirrored at 0 too");
     }
 }

@@ -20,7 +20,7 @@ fn texture_chosen(ed: &mut Editor) {
     match textures::add(&path) {
         Ok(name) => {
             if let Some(m) = ed.lib.materials.iter_mut().find(|m| m.id == id) {
-                let t = m.texture.get_or_insert(Texture { image: None, bump: None, size: [200.0, 200.0], bump_strength: 0.5 });
+                let t = m.texture.get_or_insert(Texture { image: None, bump: None, size: [200.0, 200.0], bump_strength: 0.5, tiling: Default::default() });
                 if bump {
                     t.bump = Some(name);
                 } else {
@@ -173,6 +173,12 @@ fn texture_form(ui: &mut egui::Ui, m: &mut Material) {
                 ui.add(DragValue::new(&mut t.size[0]).range(1.0..=5000.0).suffix(" mm"));
                 ui.label("×");
                 ui.add(DragValue::new(&mut t.size[1]).range(1.0..=5000.0).suffix(" mm"));
+            });
+            ui.end_row();
+            field_label(ui, "Beyond the size").on_hover_text("How the pictures continue across and down");
+            ui.horizontal(|ui| {
+                ui.radio_value(&mut t.tiling, textures::Tiling::Repeat, "Repeat").on_hover_text("The same picture again");
+                ui.radio_value(&mut t.tiling, textures::Tiling::Mirror, "Mirror").on_hover_text("Every other copy mirrored, so the copies meet without a seam");
             });
             ui.end_row();
             if t.bump.is_some() {
