@@ -136,6 +136,18 @@ impl Projector {
         }
     }
 
+    /// The world point at screen point (x, y) and depth `z` (as `project` gives it).
+    fn unproject(&self, x: f64, y: f64, z: f64) -> V3 {
+        let (sx, sy) = match self.ortho {
+            Some(s) => ((x - self.cx) / s, (self.cy - y) / s),
+            None => (
+                (x - self.cx) * z / self.focal,
+                (self.cy - y) * z / self.focal,
+            ),
+        };
+        [0, 1, 2].map(|k| self.eye[k] + self.r[k] * sx + self.u[k] * sy + self.f[k] * z)
+    }
+
     /// [x px, y px, depth mm]; None behind the eye.
     pub fn project(&self, p: V3) -> Option<[f64; 3]> {
         let v = sub(p, self.eye);
@@ -192,6 +204,8 @@ pub struct Colours {
     pub edge: [u8; 3],
     pub burn: [u8; 3],
     pub score: [u8; 3],
+    /// 1 = solid; less is see-through.
+    pub alpha: f64,
 }
 
 /// The parts' geometry and colours, built once per document change. Each part's own shape is
@@ -207,6 +221,80 @@ pub struct Scene {
     /// Parts tinted red (they interfere).
     pub warn: Vec<u64>,
     local: HashMap<u64, (SolidKey, Solid)>,
+    /// The sun's view of the parts, for shadows, and the sun's place and the picture's size it
+    /// was made for (made again when the view turns).
+    shadow: std::cell::RefCell<Option<(ShadowKey, Shadow)>>,
+}
+
+/// The sun's yaw and pitch (whole degrees) and the size of its depth picture.
+type ShadowKey = (i64, i64, usize);
+
+/// Where the sun is, from the viewer: degrees to the left (around Z) and above the floor. It
+/// follows the view, so the side you look at is lit.
+const SUN: (f64, f64) = (-40.0, 55.0);
+/// Light every face gets, and how much more the sun adds (shaded look).
+const AMBIENT: f64 = 0.5;
+const DIRECT: f64 = 0.55;
+/// Marks the floor in the part-id buffer (it takes shadows but is not a part).
+const FLOOR: u64 = u64::MAX;
+
+/// The sun's depth picture: how far it sees before hitting a part.
+struct Shadow {
+    pr: Projector,
+    depth: Vec<f32>,
+    px: usize,
+}
+
+impl Shadow {
+    fn new(scene: &Scene, (yaw, pitch): (f64, f64), px: usize) -> Shadow {
+        let b = floor_box(scene.bounds);
+        let cam = Camera::fit(Some(b), yaw, pitch, px as f64, px as f64, true);
+        let pr = Projector::new(&cam, px as f64, px as f64);
+        let mut r = Raster::new(px, px, [0; 3]);
+        for (solid, _) in scene.parts.iter().filter(|(_, c)| c.alpha >= 1.0) {
+            for tri in &solid.faces {
+                r.triangle(&pr, tri, [0; 3], 1, 0.0);
+            }
+        }
+        Shadow {
+            pr,
+            depth: r.depth,
+            px,
+        }
+    }
+
+    /// How much of the sun reaches a world point: 0 in shadow, 1 in the sun (soft at the edges).
+    fn light(&self, p: V3) -> f32 {
+        let Some([x, y, z]) = self.pr.project(p) else {
+            return 1.0;
+        };
+        let (x, y) = (x as isize, y as isize);
+        let (mut lit, mut n) = (0, 0);
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                let (sx, sy) = (x + dx, y + dy);
+                if sx < 0 || sy < 0 || sx >= self.px as isize || sy >= self.px as isize {
+                    continue;
+                }
+                n += 1;
+                // A little slack, so a face does not shadow itself.
+                if z as f32 <= self.depth[sy as usize * self.px + sx as usize] + 0.8 {
+                    lit += 1;
+                }
+            }
+        }
+        if n == 0 { 1.0 } else { lit as f32 / n as f32 }
+    }
+}
+
+/// The floor around the parts (as the grid shows it), and the parts' box.
+fn floor_box(b: Option<[V3; 2]>) -> [V3; 2] {
+    let [lo, hi] = b.unwrap_or([[0.0; 3], [100.0, 100.0, 0.0]]);
+    let pad = ((hi[0] - lo[0]).max(hi[1] - lo[1]) * 0.25).max(20.0);
+    [
+        [lo[0] - pad, lo[1] - pad, lo[2].min(0.0)],
+        [hi[0] + pad, hi[1] + pad, hi[2].max(0.0)],
+    ]
 }
 
 impl Scene {
@@ -241,11 +329,13 @@ impl Scene {
                     edge,
                     burn,
                     score: pal.score,
+                    alpha: p.opacity.unwrap_or(1.0).clamp(0.05, 1.0),
                 },
             ));
         }
         self.parts = parts;
         self.bounds = s.assembly_bounds(lib);
+        self.shadow = Default::default();
         self.names = s
             .parts
             .iter()
@@ -357,6 +447,7 @@ impl Scene {
             alerts: self.alerts.clone(),
             warn: self.warn.clone(),
             local: HashMap::new(),
+            shadow: Default::default(),
         }
     }
 }
@@ -411,6 +502,11 @@ pub struct Look {
     pub accent: [u8; 3],
     /// Write each part's label ("#id name") on it.
     pub labels: bool,
+    /// Shaded: light from the sun with shadows, a floor, soft edges (a picture of the finished
+    /// piece), instead of the plain working view.
+    pub shaded: bool,
+    /// Draw the floor (its grid, or the shaded floor with the shadows).
+    pub floor: bool,
 }
 
 impl Default for Look {
@@ -420,6 +516,8 @@ impl Default for Look {
             grid: [214, 214, 210],
             accent: [40, 110, 230],
             labels: false,
+            shaded: false,
+            floor: true,
         }
     }
 }
@@ -444,9 +542,55 @@ pub fn render(
     let key =
         norm([0, 1, 2].map(|k| -cr[k] * 0.35 + cu[k] * 0.5 - fwd[k] * 0.3 + [0.0, 0.0, 0.6][k]));
     let line_w = ss as f64;
-
-    floor_grid(&mut r, &pr, scene.bounds, look.grid, line_w);
-    for (solid, c) in &scene.parts {
+    // Shaded: a fixed sun (shadows stay put while the view turns), a floor to cast them on.
+    // Whole degrees, so the shadows are not made again for every small turn.
+    let sun_at = ((cam.yaw + SUN.0).round(), SUN.1);
+    let sun = {
+        let (_, _, f) = Camera {
+            target: [0.0; 3],
+            yaw: sun_at.0,
+            pitch: sun_at.1,
+            distance: 1.0,
+            ortho: true,
+        }
+        .basis();
+        f.map(|v| -v)
+    };
+    if look.shaded && look.floor {
+        let [lo, hi] = floor_box(scene.bounds);
+        // The floor is the background where the sun reaches it: only the shadows show.
+        r.sun = DIRECT as f32 * sun[2] as f32;
+        let q = [
+            [lo[0], lo[1], 0.0],
+            [hi[0], lo[1], 0.0],
+            [hi[0], hi[1], 0.0],
+            [lo[0], hi[1], 0.0],
+        ];
+        for tri in [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] {
+            r.triangle(&pr, &tri, look.background, FLOOR, 0.0);
+        }
+    }
+    if !look.shaded && look.floor {
+        floor_grid(&mut r, &pr, scene.bounds, look.grid, line_w);
+    }
+    // Solid parts first, then the see-through ones over them, farthest first.
+    let mut order: Vec<&(Solid, Colours)> = scene.parts.iter().collect();
+    let far = |s: &Solid| {
+        solid_bounds(s).map_or(0.0, |[a, b]| {
+            dot(sub([0, 1, 2].map(|k| (a[k] + b[k]) / 2.0), cam.eye()), fwd)
+        })
+    };
+    order.sort_by(|a, b| {
+        (a.1.alpha < 1.0)
+            .cmp(&(b.1.alpha < 1.0))
+            .then(if a.1.alpha < 1.0 {
+                far(&b.0).total_cmp(&far(&a.0))
+            } else {
+                std::cmp::Ordering::Equal
+            })
+    });
+    for (solid, c) in order {
+        r.alpha = c.alpha as f32;
         let chosen = selected.contains(&solid.part);
         let warned = scene.warn.contains(&solid.part);
         let tint = |rgb: [u8; 3], t: f64| match () {
@@ -455,8 +599,18 @@ pub fn render(
             _ => rgb,
         };
         for tri in &solid.faces {
-            let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
-            let light = 0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs();
+            let mut n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+            let light = if look.shaded {
+                // The side of the face we see.
+                if dot(n, fwd) > 0.0 {
+                    n = n.map(|v| -v);
+                }
+                let direct = DIRECT * dot(n, sun).max(0.0);
+                r.sun = direct as f32;
+                AMBIENT + 0.08 * dot(n, fwd).abs() + direct
+            } else {
+                0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs()
+            };
             let rgb = tint(c.face, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
             r.triangle(&pr, tri, rgb, solid.part, 0.0);
         }
@@ -466,9 +620,38 @@ pub fn render(
         for l in &solid.scores {
             r.line(&pr, l, tint(c.score, 0.2), line_w, 1e-3);
         }
-        let edge = if chosen { look.accent } else { c.edge };
+        let edge = match () {
+            _ if chosen => look.accent,
+            // Soft edges: enough to read the parts, not a drawing.
+            _ if look.shaded => mix(c.edge, c.face, 0.6),
+            _ => c.edge,
+        };
         for l in &solid.edges {
             r.line(&pr, l, edge, line_w, 1e-3);
+        }
+    }
+    r.alpha = 1.0;
+    if look.shaded {
+        // A coarser sun picture while the view moves (one sample per pixel).
+        let px = if ss > 1 { 2048 } else { 1024 };
+        let key = (sun_at.0 as i64, sun_at.1 as i64, px);
+        let mut cache = scene.shadow.borrow_mut();
+        if cache.as_ref().is_none_or(|(k, _)| *k != key) {
+            *cache = Some((key, Shadow::new(scene, sun_at, px)));
+        }
+        let shadow = &cache.as_ref().unwrap().1;
+        for i in 0..r.rgb.len() {
+            let d = r.depth[i];
+            if r.ids[i] == 0 || !d.is_finite() || r.lit[i] <= 0.0 {
+                continue;
+            }
+            let p = pr.unproject((i % bw) as f64 + 0.5, (i / bw) as f64 + 0.5, d as f64);
+            let seen = shadow.light(p);
+            if seen < 1.0 {
+                // Take away the part of the light the sun gave.
+                let k = (AMBIENT as f32 + r.lit[i] * seen) / (AMBIENT as f32 + r.lit[i]);
+                r.rgb[i] = r.rgb[i].map(|v| (v as f32 * k) as u8);
+            }
         }
     }
     // Overlaps show through everything.
@@ -559,6 +742,11 @@ struct Raster {
     ids: Vec<u64>,
     /// Depth is interpolated as 1/z (perspective) or z (parallel).
     perspective: bool,
+    /// The sun's share of the light for triangles drawn next, and per sample (shaded look).
+    sun: f32,
+    lit: Vec<f32>,
+    /// Below 1: what is drawn next is blended over what is there and hides nothing behind it.
+    alpha: f32,
 }
 
 impl Raster {
@@ -570,6 +758,9 @@ impl Raster {
             depth: vec![f32::INFINITY; w * h],
             ids: vec![0; w * h],
             perspective: true,
+            sun: 0.0,
+            lit: vec![0.0; w * h],
+            alpha: 1.0,
         }
     }
 
@@ -609,10 +800,16 @@ impl Raster {
                 let qi = wa * qa + wb * qb + wc * qc;
                 let z = if self.perspective { 1.0 / qi } else { qi } * k;
                 let i = y * self.w + x;
-                if (z as f32) < self.depth[i] {
+                if self.alpha < 1.0 {
+                    if (z as f32) < self.depth[i] {
+                        self.rgb[i] = blend(self.rgb[i], rgb, self.alpha);
+                        self.ids[i] = id;
+                    }
+                } else if (z as f32) < self.depth[i] {
                     self.depth[i] = z as f32;
                     self.rgb[i] = rgb;
                     self.ids[i] = id;
+                    self.lit[i] = self.sun;
                 }
             }
         }
@@ -642,7 +839,7 @@ impl Raster {
                     }
                     let i = py as usize * self.w + px as usize;
                     if (z as f32) <= self.depth[i] {
-                        self.rgb[i] = rgb;
+                        self.rgb[i] = blend(self.rgb[i], rgb, self.alpha);
                     }
                 }
             }
@@ -734,7 +931,8 @@ impl Raster {
                 }
                 rgba.extend(sum.map(|v| (v / n) as u8));
                 rgba.push(255);
-                ids.push(self.ids[(y * ss + ss / 2) * self.w + x * ss + ss / 2]);
+                let id = self.ids[(y * ss + ss / 2) * self.w + x * ss + ss / 2];
+                ids.push(if id == FLOOR { 0 } else { id });
             }
         }
         Frame { rgba, ids }
@@ -756,6 +954,14 @@ pub struct Shot {
     pub section: Option<(usize, f64, bool)>,
     /// Run the interference check and show what it finds in red.
     pub clashes: bool,
+    /// Sunlight, shadows and a floor (see `Look::shaded`).
+    pub shaded: bool,
+    /// Draw the floor.
+    pub floor: bool,
+    /// Parts drawn see-through for this picture only (the parts' own opacity otherwise).
+    pub ghost: Vec<u64>,
+    /// How solid the ghosted parts are, 0.05 to 1.
+    pub ghost_opacity: f64,
 }
 
 impl Default for Shot {
@@ -771,6 +977,10 @@ impl Default for Shot {
             explode: 0.0,
             section: None,
             clashes: false,
+            shaded: false,
+            floor: true,
+            ghost: Vec::new(),
+            ghost_opacity: 0.25,
         }
     }
 }
@@ -783,6 +993,11 @@ pub fn png(s: &State, lib: &Library, shot: &Shot) -> anyhow::Result<Vec<u8>> {
         "width and height must be 16 to 4096 pixels"
     );
     let mut scene = Scene::new(s, lib);
+    for (solid, c) in &mut scene.parts {
+        if shot.ghost.contains(&solid.part) {
+            c.alpha = c.alpha.min(shot.ghost_opacity.clamp(0.05, 1.0));
+        }
+    }
     if shot.clashes {
         scene.show_clashes(&s.check_assembly(lib));
     }
@@ -803,6 +1018,8 @@ pub fn png(s: &State, lib: &Library, shot: &Shot) -> anyhow::Result<Vec<u8>> {
     }
     let look = Look {
         labels: shot.labels,
+        shaded: shot.shaded,
+        floor: shot.floor,
         ..Look::default()
     };
     let f = render(&scene, &cam, w, h, 2, &shot.highlight, &look);
@@ -811,6 +1028,13 @@ pub fn png(s: &State, lib: &Library, shot: &Shot) -> anyhow::Result<Vec<u8>> {
     let mut out = std::io::Cursor::new(Vec::new());
     img.write_to(&mut out, image::ImageFormat::Png)?;
     Ok(out.into_inner())
+}
+
+fn blend(under: [u8; 3], over: [u8; 3], alpha: f32) -> [u8; 3] {
+    if alpha >= 1.0 {
+        return over;
+    }
+    [0, 1, 2].map(|k| (under[k] as f32 + (over[k] as f32 - under[k] as f32) * alpha).round() as u8)
 }
 
 fn mix(a: [u8; 3], b: [u8; 3], t: f64) -> [u8; 3] {

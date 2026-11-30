@@ -190,6 +190,9 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   red), `explode: 0.5`, `section: {axis: "x", at: 50}` (cut open to see inside, e.g. a tab in its slot).
 - **Bought parts** (a dowel, a rod): draw the cross-section on a no_output layer (a Ø8 circle) and
   `add_part` it with `thickness` = its length; it is never lasered but shows in 3D and takes mates.
+- **Instruction pictures**: `export_3d_png` with `shaded: true` (sun, shadows, floor), `floor: false`,
+  `ghost: [ids]` with a ghost opacity (fade parts in one picture); a part's own `opacity` is set with
+  `update_part`.
 - `export_stl` writes the assembly (or `parts`) as binary STL in mm.
 - Parts and mates are part of the shared undo, like items. Ask before deleting parts the person made.
 

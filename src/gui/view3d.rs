@@ -48,10 +48,16 @@ pub(super) struct View3d {
     last_click: Option<(u64, f64)>,
     /// Write the parts' ids and names on them.
     pub labels: bool,
+    /// Sunlight, shadows and a floor instead of the plain working view.
+    pub shaded: bool,
+    /// Draw the floor.
+    pub floor: bool,
     /// Show interference (parts that cut into each other) in red.
     pub clashes: bool,
     /// Exploded view (0 = as assembled), and a section (axis, at mm, keep above).
     pub explode: f64,
+    /// An explode on its way: from, to, and when it started.
+    explode_anim: Option<(f64, f64, f64)>,
     pub section: Option<(usize, f64, bool)>,
     /// Picking the faces of a new mate.
     pub mating: Option<Mating>,
@@ -112,7 +118,15 @@ enum Drag {
     },
 }
 
+/// How long an explode takes to glide out or in.
+const EXPLODE_SECONDS: f64 = 0.6;
+
 impl View3d {
+    /// Glide to an explode of `to` (0 = assembled).
+    pub fn explode_to(&mut self, to: f64, now: f64) {
+        self.explode_anim = Some((self.explode, to, now));
+    }
+
     fn new() -> Self {
         let (_, yaw, pitch) = VIEWS[0];
         View3d {
@@ -137,8 +151,11 @@ impl View3d {
             editing: false,
             last_click: None,
             labels: false,
+            shaded: false,
+            floor: true,
             clashes: false,
             explode: 0.0,
+            explode_anim: None,
             section: None,
             mating: None,
             broken: String::new(),
@@ -230,6 +247,18 @@ impl App {
             }
             if v.clashes && v.report.is_none() {
                 v.report = Some(d.s.check_assembly(&library::get().clone()));
+            }
+        }
+        // Explode glides out and back in.
+        if let Some((from, to, start)) = v.explode_anim {
+            let t = ((now - start) / EXPLODE_SECONDS).clamp(0.0, 1.0);
+            let ease = t * t * (3.0 - 2.0 * t);
+            v.explode = from + (to - from) * ease;
+            v.changed_at = now;
+            if t >= 1.0 {
+                v.explode_anim = None;
+            } else {
+                ctx.request_repaint();
             }
         }
         let shown_key = format!(
@@ -470,6 +499,8 @@ impl App {
             grid: rgb(theme.canvas.lerp_to_gamma(theme.text, 0.15)),
             accent: rgb(theme.selected),
             labels: v.labels,
+            shaded: v.shaded,
+            floor: v.floor,
         };
         let cam_key = [
             v.cam.target[0],
@@ -485,7 +516,7 @@ impl App {
             cam_key,
             [pw, ph, ss],
             v.selected.clone(),
-            v.shown_key.clone(),
+            format!("{} {} {}", v.shown_key, v.shaded, v.floor),
         );
         if v.drawn.as_ref() != Some(&key) || v.texture.is_none() {
             let frame = render(&v.shown, &v.cam, pw, ph, ss, &v.selected, &look);
@@ -1128,6 +1159,17 @@ impl App {
             .show(ui, |ui| {
                 ui.label("Name");
                 ui.text_edit_singleline(&mut p.name);
+                ui.end_row();
+
+                ui.label("Opacity");
+                let mut o = p.opacity.unwrap_or(1.0);
+                if ui
+                    .add(egui::Slider::new(&mut o, 0.05..=1.0).max_decimals(2))
+                    .on_hover_text("See-through parts show what is behind them and cast no shadow (pictures for assembly instructions)")
+                    .changed()
+                {
+                    p.opacity = (o < 1.0).then_some(o);
+                }
                 ui.end_row();
 
                 ui.label("Grounded");

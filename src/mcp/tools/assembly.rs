@@ -32,6 +32,8 @@ pub struct AddPart {
     pub color: Option<[u8; 3]>,
     /// Mates never move a grounded part; missing = grounded when it is the first part.
     pub grounded: Option<bool>,
+    /// How solid it looks in 3D, 0.05 to 1 (1 = solid, the default).
+    pub opacity: Option<f64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -49,6 +51,9 @@ pub struct UpdatePart {
     pub color: Option<Vec<u8>>,
     /// Mates never move a grounded part.
     pub grounded: Option<bool>,
+    /// How solid it looks in 3D, 0.05 to 1 (1 = solid). See-through parts show what is behind
+    /// them and cast no shadow: good for assembly instructions.
+    pub opacity: Option<f64>,
 }
 
 /// A field that is there (even as null) is Some, so null can clear.
@@ -92,6 +97,18 @@ pub struct Export3dPng {
     /// Run check_assembly and show interference in red (the parts tinted, each overlap boxed).
     #[serde(default)]
     pub clashes: bool,
+    /// A picture of the finished piece: sunlight with shadows on a floor, soft edges. Default false
+    /// (the plain working view, better for checking edges).
+    #[serde(default)]
+    pub shaded: bool,
+    /// Draw the floor (grid, or the shaded floor with shadows). Default true.
+    pub floor: Option<bool>,
+    /// Parts drawn see-through in this picture only (for assembly steps: the parts already in
+    /// place faded, the new one solid). The document is not changed.
+    #[serde(default)]
+    pub ghost: Vec<u64>,
+    /// How solid the ghosted parts are, 0.05 (barely there) to 1; default 0.25.
+    pub ghost_opacity: Option<f64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -365,6 +382,9 @@ impl Server {
             if let Some(g) = p.grounded {
                 part.grounded = g;
             }
+            if let Some(o) = p.opacity {
+                part.opacity = (o < 1.0).then_some(o.clamp(0.05, 1.0));
+            }
             ok(part_json(&d.s, id))
         })
     }
@@ -424,6 +444,9 @@ impl Server {
             if let Some(g) = p.grounded {
                 part.grounded = g;
             }
+            if let Some(o) = p.opacity {
+                part.opacity = (o < 1.0).then_some(o.clamp(0.05, 1.0));
+            }
             let broken = settle_mates(d);
             let mut v = part_json(&d.s, p.id);
             if !broken.is_null() {
@@ -448,7 +471,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside. clashes: show interference in red. Without a path the image is returned so you can look at it."
+        description = "Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside. clashes: show interference in red. shaded: sunlight, shadows and a floor, for a picture of the finished piece. floor: false leaves the floor out. ghost: part ids drawn see-through in this picture only (a part's own opacity is set with update_part). Without a path the image is returned so you can look at it."
     )]
     fn export_3d_png(&self, Parameters(p): Parameters<Export3dPng>) -> ToolResult {
         let (yaw, pitch) = match view_angles(p.view.as_deref(), p.yaw, p.pitch) {
@@ -480,6 +503,10 @@ impl Server {
             explode: p.explode,
             section,
             clashes: p.clashes,
+            shaded: p.shaded,
+            floor: p.floor.unwrap_or(true),
+            ghost: p.ghost.clone(),
+            ghost_opacity: p.ghost_opacity.unwrap_or(0.25),
         };
         let png = match render3d::png(&state, &lib, &shot) {
             Ok(png) => png,

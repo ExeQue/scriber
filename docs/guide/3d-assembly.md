@@ -105,6 +105,18 @@ or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels pi
 - **Section** (under **Show**) cuts the assembly open at a plane square to X, Y or Z, to see a tab
   sitting in its slot.
 
+## Pictures for instructions
+
+- **Shaded** (3D tab, **View**) shows the piece as it will look: lit by a sun above and to the
+  left of you, with shadows on the floor and soft edges. The sun follows the view, so the side you
+  look at is lit. **Floor** shows or hides the floor (the grid, or the floor the shadows fall on).
+- **Opacity** in a part's panel makes it see-through (0.05 to 1): fade the parts already in place
+  and leave the new one solid, step by step. See-through parts cast no shadow.
+- **Explode** glides the parts apart and back together; set how far under **Show** in the panel.
+
+Agents make the same pictures with `export_3d_png` (`shaded`, `floor`, and `ghost` with
+`ghost_opacity` to fade parts in one picture without changing them).
+
 ## Export
 
 **Export STL** (3D tab, **Inspect**) saves the assembly as an STL file in millimetres, for 3D

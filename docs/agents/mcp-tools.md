@@ -101,6 +101,7 @@ Add a part to the 3D assembly from 2D items (empty = the selection): their cut o
 | `rotation` | number[] |  | Degrees about X, then Y, then Z [rx, ry, rz]; missing = lying flat. |
 | `color` | integer[] |  | [r, g, b]; missing = the material's colour. |
 | `grounded` | boolean |  | Mates never move a grounded part; missing = grounded when it is the first part. |
+| `opacity` | number |  | How solid it looks in 3D, 0.05 to 1 (1 = solid, the default). |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |
 
 ## align
@@ -335,7 +336,7 @@ Explode (AutoCAD EXPLODE, empty ids = the selection): a compound path becomes on
 
 ## export_3d_png
 
-Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside. clashes: show interference in red. Without a path the image is returned so you can look at it.
+Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside. clashes: show interference in red. shaded: sunlight, shadows and a floor, for a picture of the finished piece. floor: false leaves the floor out. ghost: part ids drawn see-through in this picture only (a part's own opacity is set with update_part). Without a path the image is returned so you can look at it.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -351,6 +352,10 @@ Render the 3D assembly as a PNG: shaded parts with their outline edges, engravin
 | `explode` | number |  | Exploded view: parts moved apart by this times their distance from the assembly's middle (0.5 is a good start; 0 = as assembled). |
 | `section` | [Section](#type-section) |  | Cut the assembly open to look inside: everything beyond the plane is left out. |
 | `clashes` | boolean |  | Run check_assembly and show interference in red (the parts tinted, each overlap boxed). |
+| `shaded` | boolean |  | A picture of the finished piece: sunlight with shadows on a floor, soft edges. Default false (the plain working view, better for checking edges). |
+| `floor` | boolean |  | Draw the floor (grid, or the shaded floor with shadows). Default true. |
+| `ghost` | integer[] |  | Parts drawn see-through in this picture only (for assembly steps: the parts already in place faded, the new one solid). The document is not changed. |
+| `ghost_opacity` | number |  | How solid the ghosted parts are, 0.05 (barely there) to 1; default 0.25. |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |
 
 ## export_dxf
@@ -1074,6 +1079,7 @@ Change a part of the 3D assembly: name, items (replaces them), thickness (mm; nu
 | `rotation` | number[] |  |  |
 | `color` | integer[] |  | [r, g, b]; [] = the material's colour. |
 | `grounded` | boolean |  | Mates never move a grounded part. |
+| `opacity` | number |  | How solid it looks in 3D, 0.05 to 1 (1 = solid). See-through parts show what is behind them and cast no shadow: good for assembly instructions. |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |
 
 ## wait_for_annotations

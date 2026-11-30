@@ -37,6 +37,28 @@ impl App {
                     {
                         v.toggle_ortho();
                     }
+                    let shaded = self.three_d.as_ref().is_some_and(|v| v.shaded);
+                    if self.small(
+                        ui,
+                        shaded,
+                        Icon::Glyph("\u{e17c}"), // Lucide sun
+                        "Shaded",
+                        "Sunlight with shadows on a floor: how the finished piece looks",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.shaded = !v.shaded;
+                    }
+                    let floor = self.three_d.as_ref().is_some_and(|v| v.floor);
+                    if self.small(
+                        ui,
+                        floor,
+                        Icon::Glyph("\u{e0ec}"),
+                        "Floor",
+                        "Show the floor (its grid, or the floor the shadows fall on)",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.floor = !v.floor;
+                    }
                 });
             });
         });
@@ -165,7 +187,9 @@ impl App {
                         "Move the parts apart to see how they go together (amount in the panel)",
                     ) && let Some(v) = &mut self.three_d
                     {
-                        v.explode = if v.explode > 0.0 { 0.0 } else { 0.6 };
+                        let now = ui.input(|i| i.time);
+                        let to = if v.explode > 0.0 { 0.0 } else { 0.6 };
+                        v.explode_to(to, now);
                     }
                 });
                 ui.vertical(|ui| {

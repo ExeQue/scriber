@@ -57,6 +57,10 @@ pub struct Part {
     /// Mates never move it (as Inventor's grounded part). The first part is grounded.
     #[serde(default, skip_serializing_if = "is_false")]
     pub grounded: bool,
+    /// How solid it looks in 3D, 0.05 to 1; missing = 1. See-through parts show what is behind them
+    /// (pictures for assembly instructions) and cast no shadow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -410,6 +414,7 @@ impl Document {
             rotation: [0.0; 3],
             color: None,
             grounded: self.s.parts.is_empty(),
+            opacity: None,
         };
         if outline_bbox(&self.s, &part).is_none() {
             return Err(
@@ -574,6 +579,7 @@ mod tests {
             rotation: [0.0; 3],
             color: None,
             grounded: false,
+            opacity: None,
         };
         // A quarter turn about world X through the origin: local Y becomes Z.
         p.turn(0, 90.0, [0.0; 3]);
