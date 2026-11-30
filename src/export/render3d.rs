@@ -53,33 +53,31 @@ impl Camera {
             distance: 1.0,
             ortho,
         };
-        // Fit the box's corners as seen from this direction, with a margin.
-        let (r, u, _) = cam.basis();
-        let corners: Vec<V3> = (0..8)
+        // Far enough back that every corner of the box is in the picture, with a small margin:
+        // a corner `x` across and `y` up from the target, `z` beyond it, needs the eye at least
+        // |x| / (tan · aspect) - z away (|y| / tan - z upright). In parallel projection the
+        // distance only sets the scale, so z does not count.
+        let (r, u, f) = cam.basis();
+        let tan = (FOV.to_radians() / 2.0).tan();
+        let aspect = (w / h.max(1.0)).max(1e-3);
+        let need = (0..8)
             .map(|k| {
-                [
+                let c = [
                     if k & 1 == 0 { lo[0] } else { hi[0] },
                     if k & 2 == 0 { lo[1] } else { hi[1] },
                     if k & 4 == 0 { lo[2] } else { hi[2] },
-                ]
+                ];
+                let v = sub(c, target);
+                if ortho {
+                    return (dot(v, r).abs() / (tan * aspect)).max(dot(v, u).abs() / tan);
+                }
+                // Its depth from the eye is the distance plus how far it lies beyond the target;
+                // and it stays well in front of the eye.
+                let beyond = dot(v, f);
+                ((dot(v, r).abs() / (tan * aspect)).max(dot(v, u).abs() / tan) - beyond).max(10.0 - beyond)
             })
-            .collect();
-        let half_w = corners
-            .iter()
-            .map(|c| dot(sub(*c, target), r).abs())
             .fold(1.0, f64::max);
-        let half_h = corners
-            .iter()
-            .map(|c| dot(sub(*c, target), u).abs())
-            .fold(1.0, f64::max);
-        let radius = corners
-            .iter()
-            .map(|c| len(sub(*c, target)))
-            .fold(1.0, f64::max);
-        let tan = (FOV.to_radians() / 2.0).tan();
-        let aspect = (w / h.max(1.0)).max(1e-3);
-        let need = (half_h / tan).max(half_w / (tan * aspect));
-        cam.distance = need * 1.15 + radius;
+        cam.distance = need * 1.06;
         cam
     }
 
