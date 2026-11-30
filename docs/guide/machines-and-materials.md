@@ -45,7 +45,7 @@ notes and where the numbers came from.
 
 **Texture** sets how the material's surface looks in the [3D view](./3d-assembly): a **picture** of
 it (a photo or scan, PNG or JPEG) and/or a **bump map** (a greyscale picture of its height, light =
-high) that gives it grain or roughness, with how strong the bump looks. **Size** is how much of the
+high) that gives it grain or roughness (the picture also shows in the 2D Preview), with how strong the bump looks. **Size** is how much of the
 sheet the pictures cover; beyond it they **repeat**, or **mirror** (every other copy mirrored across
 and down, so the copies meet without a seam). They lie on the sheet as it is cut, so neighbouring
 parts continue the grain. Engraving and scores darken the texture as the burn colour darkens the

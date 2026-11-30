@@ -981,6 +981,18 @@ mod tests {
         zip(&files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect::<Vec<_>>())
     }
 
+    #[test]
+    fn a_source_keeps_its_texture_files() {
+        let tex = format!("{}.png", "a".repeat(64));
+        let z = zip(&[(MANIFEST, MANIFEST_JSON.as_bytes()), (&format!(".scriber/textures/{tex}"), b"png bytes"), (".scriber/textures/evil.sh", b"x"), ("other/big.png", b"x")]);
+        let dir = temp("textures");
+        let skipped = extract(&z, &dir).unwrap();
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert!(dir.join(FOLDER).join("textures").join(&tex).is_file());
+        assert!(!dir.join(FOLDER).join("textures").join("evil.sh").exists(), "only texture names");
+        assert!(!dir.join("other").exists());
+    }
+
     const C1: &str = "1111111111111111111111111111111111111111";
     const C2: &str = "2222222222222222222222222222222222222222";
     const API: &str = "https://api.github.com/repos/acme/presets";

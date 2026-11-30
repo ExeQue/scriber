@@ -105,6 +105,33 @@ mod tests {
     }
 
     #[test]
+    fn preview_shows_the_material_texture() {
+        use crate::library::textures::{Texture, Tiling, add_bytes};
+        // A picture blue on the left, red on the right, covering 20 × 20 mm.
+        let pic = image::RgbImage::from_fn(20, 20, |x, _| image::Rgb(if x < 10 { [30, 60, 220] } else { [220, 40, 30] }));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        pic.write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        let name = add_bytes(bytes.get_ref()).unwrap();
+        crate::library::update(|lib| {
+            let mut m = lib.materials[0].clone();
+            m.id = "textured-preview".into();
+            m.texture = Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5, tiling: Tiling::Repeat });
+            lib.put_material(m);
+            Ok(())
+        })
+        .unwrap();
+        let mut d = Document::new(100.0, 50.0);
+        d.s.material = Some("textured-preview".into());
+        d.add("face", Op::Engrave, Shape::path(Contour::rect(40.0, 0.0, 20.0, 20.0, 0.0)));
+        let img = image::load_from_memory(&super::preview_png(&d.s, 25.4).unwrap()).unwrap().to_rgb8(); // 1 px per mm
+        let (blue, red) = (img.get_pixel(3, 30).0, img.get_pixel(15, 30).0);
+        assert!(blue[2] > 150 && red[0] > 150, "the picture on the sheet: {blue:?} {red:?}");
+        assert_eq!(img.get_pixel(23, 30).0, blue, "repeating every 20 mm");
+        let burnt = img.get_pixel(45, 10).0;
+        assert!(burnt[2] > burnt[0] && burnt[2] < blue[2] - 40, "engraving darkens the texture: {burnt:?}");
+    }
+
+    #[test]
     fn preview_burns_images_like_engraved_areas() {
         let mut d = Document::new(100.0, 50.0);
         d.s.material = Some("basswood-plywood-3mm".into());

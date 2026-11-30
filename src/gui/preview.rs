@@ -3,6 +3,7 @@
 
 use super::App;
 use super::geometry_cache::tessellate;
+use crate::library::textures::{self, Texture, Tiling};
 use crate::model::preview::{Palette, mark, palette, scene};
 use crate::model::{Op, Point, Shape};
 use eframe::egui::{self, Align2, Color32, FontId, PointerButton, Pos2, Rect, Stroke, vec2};
@@ -19,6 +20,45 @@ pub(super) struct Preview {
     lines: Vec<(Vec<Point>, Op, usize)>,
     /// Indices of the engraved items and images in the document.
     engraved: Vec<usize>,
+    /// The material's texture picture on the GPU, and the texture it was made for.
+    texture: Option<(Texture, egui::TextureHandle)>,
+}
+
+/// How much a piece lies lighter than the sheet (white over it, see `Palette::level`), by depth.
+fn lift(depth: usize) -> f32 {
+    if depth.is_multiple_of(2) { 0.15 } else { 0.3 }
+}
+
+/// Per channel, how a colour relates to the sheet's: a texture times this looks as the colour does
+/// on the plain sheet (no lighter than the texture).
+fn ratio(c: [u8; 3], sheet: [u8; 3]) -> Color32 {
+    let k = |i: usize| ((c[i] as f32 + 1.0) / (sheet[i] as f32 + 1.0)).min(1.0);
+    Color32::from_rgb((k(0) * 255.0) as u8, (k(1) * 255.0) as u8, (k(2) * 255.0) as u8)
+}
+
+impl Preview {
+    /// The material's texture picture as a GPU texture (made again when it changes); None without
+    /// a picture.
+    fn texture(&mut self, ctx: &egui::Context, t: &Texture) -> Option<egui::TextureId> {
+        if self.texture.as_ref().is_none_or(|(k, _)| k != t) {
+            let loaded = textures::load(t)?;
+            let img = loaded.image.as_ref()?;
+            // At most 2048 px a side: the preview does not need more, and every GPU takes it.
+            let img = if img.width().max(img.height()) > 2048 {
+                image::imageops::thumbnail(img, (img.width() * 2048 / img.width().max(img.height())).max(1), (img.height() * 2048 / img.width().max(img.height())).max(1))
+            } else {
+                img.clone()
+            };
+            let colour = egui::ColorImage::from_rgb([img.width() as usize, img.height() as usize], img.as_raw());
+            let wrap = match t.tiling {
+                Tiling::Repeat => egui::TextureOptions::LINEAR_REPEAT,
+                Tiling::Mirror => egui::TextureOptions::LINEAR_MIRRORED_REPEAT,
+            };
+            let handle = ctx.load_texture("material-texture", colour, wrap.with_mipmap_mode(Some(egui::TextureFilter::Linear)));
+            self.texture = Some((t.clone(), handle));
+        }
+        self.texture.as_ref().map(|(_, h)| h.id())
+    }
 }
 
 fn rgb([r, g, b]: [u8; 3]) -> Color32 {
@@ -69,23 +109,38 @@ impl App {
         let tol = super::canvas::curve_tol(self.view.zoom, ui.ctx().pixels_per_point());
         let mut preview = self.preview.take().unwrap_or_default();
         preview.update(&state, rev, tol);
-        self.paint_preview(ui.ctx(), &painter, &state, &preview, &p, &lib, tol);
+        self.paint_preview(ui.ctx(), &painter, &state, &mut preview, &p, &lib, tol);
         self.preview = Some(preview);
         banner(&painter, rect);
     }
 
-    fn paint_preview(&mut self, ctx: &egui::Context, painter: &egui::Painter, s: &crate::model::State, preview: &Preview, p: &Palette, lib: &crate::library::Library, tol: f64) {
+    fn paint_preview(&mut self, ctx: &egui::Context, painter: &egui::Painter, s: &crate::model::State, preview: &mut Preview, p: &Palette, lib: &crate::library::Library, tol: f64) {
         let sheet = Rect::from_min_max(self.w2s([0.0, 0.0]), self.w2s([s.width, s.height]));
         painter.rect_filled(sheet.translate(vec2(3.0, 3.0)), 2.0, Color32::from_black_alpha(60));
-        painter.rect_filled(sheet, 0.0, rgb(p.sheet));
         let (origin, zoom) = (self.canvas_rect.min + self.view.offset, self.view.zoom);
+        // The material's texture: the sheet, the pieces and the engraving show it.
+        let texture = s.material.as_deref().and_then(|m| lib.material(m)).and_then(|m| m.texture.clone());
+        let tex = texture.as_ref().and_then(|t| Some((preview.texture(ctx, t)?, t.size)));
+        match tex {
+            Some(t) => {
+                let quad: Mesh = (vec![[0.0, 0.0], [s.width as f32, 0.0], [s.width as f32, s.height as f32], [0.0, s.height as f32]], vec![0, 1, 2, 0, 2, 3]);
+                fill_textured(painter, &quad, t, Color32::WHITE, origin, zoom);
+            }
+            None => _ = painter.rect_filled(sheet, 0.0, rgb(p.sheet)),
+        }
         let to_screen = move |q: &crate::model::Point| origin + vec2(q[0] as f32, q[1] as f32) * zoom;
         // Every piece cut free lies on what it was cut from, with a shadow: no holes. Pieces cut
         // from pieces take turns in shade, as xTool lifts them.
         for (mesh, depth) in &preview.pieces {
             let Some(mesh) = mesh else { continue };
             fill(painter, mesh, Color32::from_black_alpha(90), origin + vec2(2.0, 2.0), zoom);
-            fill(painter, mesh, rgb(p.level(*depth)), origin, zoom);
+            match tex {
+                Some(t) => {
+                    fill_textured(painter, mesh, t, Color32::WHITE, origin, zoom);
+                    fill(painter, mesh, Color32::from_white_alpha((lift(*depth) * 255.0) as u8), origin, zoom);
+                }
+                None => fill(painter, mesh, rgb(p.level(*depth)), origin, zoom),
+            }
         }
         for item in preview.engraved.iter().filter_map(|k| s.items.get(*k)) {
             if let Shape::Image { image, x, y, w, h, rotation } = &item.shape {
@@ -98,10 +153,15 @@ impl App {
                 mesh.rotate(egui::emath::Rot2::from_angle(rotation.to_radians() as f32), r.center());
                 painter.add(mesh);
             } else {
-                let burn = rgb(mark(s, lib, p, item, p.burn));
+                let burnt = mark(s, lib, p, item, p.burn);
+                let burn = rgb(burnt);
                 let g = self.geometry.get(item, true, tol);
                 if let Some(mesh) = &g.fill {
-                    fill(painter, mesh, burn, origin, zoom);
+                    match tex {
+                        // The texture, darkened as the burn darkens the plain sheet.
+                        Some(t) => fill_textured(painter, mesh, t, ratio(burnt, p.sheet), origin, zoom),
+                        None => fill(painter, mesh, burn, origin, zoom),
+                    }
                 }
                 // Meshes have hard, stair-stepped edges; a hairline along the outline antialiases them.
                 let edge = Stroke::new(1.0 / ctx.pixels_per_point(), burn);
@@ -119,6 +179,14 @@ impl App {
             painter.add(egui::Shape::line(line.iter().map(to_screen).collect(), Stroke::new(1.0, rgb(color))));
         }
     }
+}
+
+/// A triangle mesh in mm, filled with the texture `(id, size in mm)` times `tint`, the texture
+/// lying on the sheet (mm 0,0 at `origin` on screen).
+fn fill_textured(painter: &egui::Painter, (verts, indices): &Mesh, (id, size): (egui::TextureId, [f64; 2]), tint: Color32, origin: Pos2, zoom: f32) {
+    let (sw, sh) = (size[0] as f32, size[1] as f32);
+    let vertices = verts.iter().map(|v| egui::epaint::Vertex { pos: origin + vec2(v[0], v[1]) * zoom, uv: Pos2::new(v[0] / sw, v[1] / sh), color: tint }).collect();
+    painter.add(egui::Mesh { indices: indices.clone(), vertices, texture_id: id });
 }
 
 /// A triangle mesh in mm, filled with `color`, with mm 0,0 at `origin` on screen.
