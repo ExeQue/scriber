@@ -8,6 +8,7 @@ mod materials;
 pub mod exchange;
 pub mod sources;
 pub mod store;
+pub mod textures;
 pub mod xtool;
 
 pub use machines::{ImageMode, Laser, LaserKind, Machine};

@@ -38,7 +38,6 @@ impl App {
                         v.toggle_ortho();
                     }
                 });
-                // Two rows a column, so the panel's title lines up with the others.
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let shaded = self.three_d.as_ref().is_some_and(|v| v.shaded);
@@ -62,6 +61,17 @@ impl App {
                     ) && let Some(v) = &mut self.three_d
                     {
                         v.floor = !v.floor;
+                    }
+                    let textures = self.three_d.as_ref().is_some_and(|v| v.textures);
+                    if self.small(
+                        ui,
+                        textures,
+                        Icon::Glyph(crate::gui::lucide::LAYERS),
+                        "Textures",
+                        "Show the materials' textures (set in Machines & materials)",
+                    ) && let Some(v) = &mut self.three_d
+                    {
+                        v.textures = !v.textures;
                     }
                 });
             });

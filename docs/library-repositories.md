@@ -106,7 +106,9 @@ my-laser-library/
 
 Every file in `.scriber/machines/` is one machine and every file in `.scriber/materials/` one material,
 in Scriber's own format (the same JSON as in `library.json`; machines are described in
-`machines/README.md` of Scriber's source). The file name must be the id plus `.json`, and ids use
+`machines/README.md` of Scriber's source). A material's texture pictures are in
+`.scriber/textures/`, named after their content (`<sha256>.png` or `.jpg`, at most 20 MB each), as
+Scriber exports them. The file name must be the id plus `.json`, and ids use
 letters, digits, `-` and `_`. A material's settings name machines by id: a built-in machine
 (e.g. `xtool-m2`), one in the same repository, or one the user has.
 

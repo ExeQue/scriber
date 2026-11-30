@@ -3,7 +3,7 @@
 use super::{Library, Machine, Material};
 use rmcp::schemars::{self, JsonSchema};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 pub const FORMAT: &str = "scriber-library";
@@ -18,6 +18,9 @@ pub struct Bundle {
     pub machines: Vec<Machine>,
     #[serde(default)]
     pub materials: Vec<Material>,
+    /// The materials' texture files (see `textures`): name → base64 of the file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub textures: BTreeMap<String, String>,
     /// Files of a library zip that could not be read (not in `.scrlib` files).
     #[serde(skip)]
     pub invalid: Vec<String>,
@@ -64,7 +67,17 @@ pub fn bundle(lib: &Library, machines: Option<&[String]>, materials: Option<&[St
     }
     // Image mode set names become their lists: the receiving Scriber may not have the same sets.
     let machines = ids.iter().map(|id| lib.machine(id).map(Machine::inlined).ok_or(format!("no machine with id {id}"))).collect::<Result<_, _>>()?;
-    Ok(Bundle { format: FORMAT.into(), version: VERSION, machines, materials: mats, invalid: Vec::new() })
+    let textures = texture_files(&mats).into_iter().map(|(n, b)| (n, base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b))).collect();
+    Ok(Bundle { format: FORMAT.into(), version: VERSION, machines, materials: mats, textures, invalid: Vec::new() })
+}
+
+/// The texture files the materials use that can be found: name and bytes.
+pub fn texture_files(mats: &[impl std::borrow::Borrow<Material>]) -> BTreeMap<String, Vec<u8>> {
+    mats.iter()
+        .filter_map(|m| m.borrow().texture.as_ref())
+        .flat_map(super::textures::names)
+        .filter_map(|n| Some((n.clone(), std::fs::read(super::textures::find(n)?).ok()?)))
+        .collect()
 }
 
 pub fn write(b: &Bundle, path: &Path) -> Result<(), String> {
@@ -75,7 +88,7 @@ pub fn write(b: &Bundle, path: &Path) -> Result<(), String> {
 pub fn read(path: &Path) -> Result<Bundle, String> {
     if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("zip")) {
         let repo = super::sources::read_zip(path)?;
-        return Ok(Bundle { format: FORMAT.into(), version: VERSION, machines: repo.machines, materials: repo.materials, invalid: repo.problems });
+        return Ok(Bundle { format: FORMAT.into(), version: VERSION, machines: repo.machines, materials: repo.materials, textures: repo.textures, invalid: repo.problems });
     }
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let b: Bundle = serde_json::from_str(&text).map_err(|e| format!("{} is not a Scriber library file: {e}", path.display()))?;
@@ -96,6 +109,15 @@ pub fn conflicts(lib: &Library, b: &Bundle) -> usize {
 /// Merge the bundle into the library. Machines go first, so a renamed machine's materials follow it.
 pub fn import(lib: &mut Library, b: Bundle, on: OnConflict) -> Report {
     let mut r = Report { invalid: b.invalid, ..Report::default() };
+    // Texture files first, kept under their own name only when the content matches it.
+    for (name, data) in &b.textures {
+        let kept = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data).map_err(|e| e.to_string()).and_then(|bytes| super::textures::add_bytes(&bytes));
+        match kept {
+            Ok(n) if n == *name => {}
+            Ok(_) => r.invalid.push(format!("texture {name}: its content does not match its name")),
+            Err(e) => r.invalid.push(format!("texture {name}: {e}")),
+        }
+    }
     let mut renamed: HashMap<String, String> = HashMap::new();
     for m in b.machines {
         let mut m = m.with_set_names();
@@ -221,12 +243,40 @@ mod tests {
     }
 
     #[test]
+    fn textures_travel_in_a_library_file() {
+        let mut lib = merged(LibraryFile::default());
+        let img = image::RgbImage::from_pixel(2, 2, image::Rgb([90, 60, 30]));
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let name = crate::library::textures::add_bytes(png.get_ref()).unwrap();
+        let mut mat = lib.materials[0].clone();
+        mat.id = "textured".into();
+        mat.texture = Some(crate::library::textures::Texture { image: Some(name.clone()), bump: None, size: [100.0, 100.0], bump_strength: 0.5 });
+        lib.put_material(mat);
+        let b = bundle(&lib, Some(&[]), Some(&["textured".to_string()])).unwrap();
+        assert!(b.textures.contains_key(&name));
+        // Gone from the folder, an import brings it back.
+        std::fs::remove_file(crate::library::textures::dir().join(&name)).unwrap();
+        let path = std::env::temp_dir().join(format!("scriber-tex-{}.scrlib", std::process::id()));
+        write(&b, &path).unwrap();
+        let r = import(&mut lib, read(&path).unwrap(), OnConflict::Replace);
+        assert!(r.invalid.is_empty(), "{:?}", r.invalid);
+        assert!(crate::library::textures::find(&name).is_some());
+        // A file whose content does not match its name is not kept under that name.
+        let mut bad = read(&path).unwrap();
+        let other = bad.textures.remove(&name).unwrap();
+        bad.textures.insert("0".repeat(64) + ".png", other);
+        assert_eq!(import(&mut lib, bad, OnConflict::Replace).invalid.len(), 1);
+        std::fs::remove_file(path).ok();
+    }
+
+    #[test]
     fn missing_machines_are_reported_and_settings_kept() {
         let mut lib = merged(LibraryFile::default());
         let mut mat = lib.materials[0].clone();
         mat.id = "new-one".into();
         mat.settings.iter_mut().for_each(|s| s.machine = "k40".into());
-        let b = Bundle { format: FORMAT.into(), version: VERSION, machines: vec![], materials: vec![mat.clone()], invalid: Vec::new() };
+        let b = Bundle { format: FORMAT.into(), version: VERSION, machines: vec![], materials: vec![mat.clone()], textures: Default::default(), invalid: Vec::new() };
         let r = import(&mut lib, b, OnConflict::Skip);
         assert_eq!(r.missing_machines, ["k40"]);
         assert_eq!(lib.material("new-one").unwrap().settings, mat.settings);

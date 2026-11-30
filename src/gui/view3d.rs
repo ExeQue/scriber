@@ -54,6 +54,8 @@ pub(super) struct View3d {
     pub shaded: bool,
     /// Draw the floor.
     pub floor: bool,
+    /// Show the materials' textures.
+    pub textures: bool,
     /// Show interference (parts that cut into each other) in red.
     pub clashes: bool,
     /// Exploded view (0 = as assembled), and a section (axis, at mm, keep above).
@@ -103,6 +105,7 @@ enum ViewToggle {
     Fit,
     Shaded,
     Floor,
+    Textures,
     Labels,
     Explode,
     Clashes,
@@ -230,6 +233,7 @@ impl View3d {
             labels: false,
             shaded: false,
             floor: true,
+            textures: true,
             clashes: false,
             explode: 0.0,
             explode_anim: None,
@@ -619,6 +623,7 @@ impl App {
             labels: v.labels,
             shaded: v.shaded,
             floor: v.floor,
+            textures: v.textures,
         };
         v.look = look;
         let cam_key = [
@@ -635,7 +640,7 @@ impl App {
             cam_key,
             [pw, ph, ss],
             v.selected.clone(),
-            format!("{} {} {}", v.shown_key, v.shaded, v.floor),
+            format!("{} {} {} {}", v.shown_key, v.shaded, v.floor, v.textures),
         );
         if v.drawn.as_ref() != Some(&key) || v.texture.is_none() {
             let frame = render(&v.shown, &v.cam, pw, ph, ss, &v.selected, &look);
@@ -786,6 +791,7 @@ impl App {
                     (false, "Fit", ViewToggle::Fit),
                     (v.shaded, "Shaded", ViewToggle::Shaded),
                     (v.floor, "Floor", ViewToggle::Floor),
+                    (v.textures, "Textures", ViewToggle::Textures),
                     (v.labels, "Labels", ViewToggle::Labels),
                     (v.explode > 0.0, "Explode", ViewToggle::Explode),
                     (v.clashes, "Interference", ViewToggle::Clashes),
@@ -905,6 +911,7 @@ impl App {
                 ViewToggle::Fit => v.fit(),
                 ViewToggle::Shaded => v.shaded = !v.shaded,
                 ViewToggle::Floor => v.floor = !v.floor,
+                ViewToggle::Textures => v.textures = !v.textures,
                 ViewToggle::Labels => v.labels = !v.labels,
                 ViewToggle::Explode => {
                     let to = if v.explode > 0.0 { 0.0 } else { 0.6 };

@@ -83,6 +83,26 @@ pub struct Solid {
     /// The sheet's normal (local +Z): faces across it are the top and bottom, faces along it the
     /// cut walls.
     pub up: V3,
+    /// Where a world point lies on the sheet it was cut from (mm, as in 2D): x = a · p + d for
+    /// row [a0, a1, a2, d], y likewise (for the material's texture).
+    pub to_sheet: [[f64; 4]; 2],
+}
+
+impl Solid {
+    /// The sheet point (mm) of world point `p`.
+    pub fn sheet(&self, p: V3) -> [f64; 2] {
+        self.to_sheet.map(|r| r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3])
+    }
+
+    /// Move it by `d` (keeping where its points lie on the sheet).
+    pub fn shift(&mut self, d: V3) {
+        let add = |p: &mut V3| (0..3).for_each(|k| p[k] += d[k]);
+        self.faces.iter_mut().chain(self.marks.iter_mut()).flatten().for_each(add);
+        self.edges.iter_mut().chain(self.scores.iter_mut()).flatten().for_each(add);
+        for r in &mut self.to_sheet {
+            r[3] -= r[0] * d[0] + r[1] * d[1] + r[2] * d[2];
+        }
+    }
 }
 
 /// See `State::solid_key`.
@@ -107,6 +127,11 @@ impl Solid {
                 .map(|l| l.each_ref().map(place))
                 .collect(),
             up: mul(&m, self.up),
+            // world = M · local + at, so local = Mᵀ · (world - at): a row a becomes M · a.
+            to_sheet: self.to_sheet.map(|r| {
+                let a = mul(&m, [r[0], r[1], r[2]]);
+                [a[0], a[1], a[2], r[3] - (a[0] * at[0] + a[1] * at[1] + a[2] * at[2])]
+            }),
         }
     }
 }
@@ -338,6 +363,8 @@ impl State {
         let Some([bx, by, bw, bh]) = outline_bbox(self, part) else {
             return out;
         };
+        // local (x, y) = (sheet x - bx, by + bh - sheet y)
+        out.to_sheet = [[1.0, 0.0, 0.0, bx], [0.0, -1.0, 0.0, by + bh]];
         let local = |p: Point, z: f64| [p[0] - bx, by + bh - p[1], z];
         let body = loops(&sp.body);
         if let Some((v, idx)) = geom::tessellate(&body) {

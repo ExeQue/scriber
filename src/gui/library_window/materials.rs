@@ -5,12 +5,35 @@ use super::Editor;
 use super::material_list::{category_combo, rows, search_box};
 use super::widgets::{Confirm, ListAction, column_title, field_label, form_column, natural_cmp, notes_section, read_only_if_source, remove_button, section, sidebar};
 use crate::gui::lucide;
+use crate::library::textures::{self, Texture};
 use crate::library::{Category, Library, Machine, Material, Operation, Setting};
 use eframe::egui::{self, Align, Checkbox, ComboBox, DragValue, Layout, RichText};
 
 const LINES_HELP: &str = "How many engraved lines fit in 1 cm. More lines look darker and smoother but take longer. 100 lines per cm means the lines are 0.1 mm apart.";
 
+/// A texture file dialog's answer still to come: for which material, and whether the bump map.
+static TEXTURE_PICK: std::sync::Mutex<Option<crate::gui::file_dialog::Pending<(String, bool)>>> = std::sync::Mutex::new(None);
+
+/// A texture picture was chosen: keep it and give it to the material.
+fn texture_chosen(ed: &mut Editor) {
+    let Some(((id, bump), path)) = TEXTURE_PICK.lock().unwrap().as_mut().and_then(|p| p.poll()) else { return };
+    match textures::add(&path) {
+        Ok(name) => {
+            if let Some(m) = ed.lib.materials.iter_mut().find(|m| m.id == id) {
+                let t = m.texture.get_or_insert(Texture { image: None, bump: None, size: [200.0, 200.0], bump_strength: 0.5 });
+                if bump {
+                    t.bump = Some(name);
+                } else {
+                    t.image = Some(name);
+                }
+            }
+        }
+        Err(e) => ed.error = e,
+    }
+}
+
 pub(super) fn page(ui: &mut egui::Ui, ed: &mut Editor) {
+    texture_chosen(ed);
     ui.horizontal_top(|ui| {
         let deletable = ed.lib.materials.get(ed.material).is_some_and(|m| !ed.lib.material_origin(&m.id).is_source());
         let (materials, filter, selected) = (&ed.lib.materials, &mut ed.filter, &mut ed.material);
@@ -37,7 +60,7 @@ pub(super) fn page(ui: &mut egui::Ui, ed: &mut Editor) {
         match action {
             Some(ListAction::Add) => {
                 let category = ed.filter.category.unwrap_or_default();
-                let m = Material { id: lib.new_id("New material"), name: "New material".into(), category, thickness: 3.0, notes: String::new(), source: String::new(), color: None, burn_colour: None, settings: Vec::new() };
+                let m = Material { id: lib.new_id("New material"), name: "New material".into(), category, thickness: 3.0, notes: String::new(), source: String::new(), color: None, burn_colour: None, settings: Vec::new(), texture: None };
                 lib.materials.push(m);
                 ed.material = lib.materials.len() - 1;
             }
@@ -110,10 +133,62 @@ fn form(ui: &mut egui::Ui, m: &mut Material, machines: &[Machine], index: usize,
             ui.end_row();
         });
     });
+    section(ui, "Texture", "How the surface looks in the 3D view: a picture and/or a bump map for grain.", |ui| {
+        texture_form(ui, m);
+    });
     section(ui, "Laser settings", "Power, speed and passes that work for this material, per machine and laser; several named profiles per operation. Try them on a scrap piece first.", |ui| {
         settings(ui, &mut m.settings, machines, index, confirm, view);
     });
     notes_section(ui, &mut m.notes, &mut m.source);
+}
+
+fn texture_form(ui: &mut egui::Ui, m: &mut Material) {
+    let mut pick = None;
+    egui::Grid::new("material_texture").num_columns(2).spacing([8.0, 8.0]).show(ui, |ui| {
+        for (label, bump, help) in [("Picture", false, "A photo or scan of the material's surface (PNG or JPEG)"), ("Bump map", true, "A greyscale picture of the surface's height (light = high), for grain or roughness")] {
+            field_label(ui, label).on_hover_text(help);
+            ui.horizontal(|ui| {
+                let slot = m.texture.as_mut().map(|t| if bump { &mut t.bump } else { &mut t.image });
+                match slot.as_deref().and_then(|s| s.as_deref()) {
+                    Some(name) => {
+                        let found = textures::find(name).is_some();
+                        ui.label(RichText::new(if found { "set" } else { "missing file" }).weak()).on_hover_text(name);
+                    }
+                    None => _ = ui.label(RichText::new("none").weak()),
+                }
+                if ui.small_button("Choose…").clicked() {
+                    pick = Some(bump);
+                }
+                if let Some(s) = slot.filter(|s| s.is_some())
+                    && ui.small_button("Remove").clicked()
+                {
+                    *s = None;
+                }
+            });
+            ui.end_row();
+        }
+        if let Some(t) = &mut m.texture {
+            field_label(ui, "Size").on_hover_text("How much of the sheet the pictures cover; they repeat beyond it");
+            ui.horizontal(|ui| {
+                ui.add(DragValue::new(&mut t.size[0]).range(1.0..=5000.0).suffix(" mm"));
+                ui.label("×");
+                ui.add(DragValue::new(&mut t.size[1]).range(1.0..=5000.0).suffix(" mm"));
+            });
+            ui.end_row();
+            if t.bump.is_some() {
+                field_label(ui, "Bump strength");
+                ui.add(egui::Slider::new(&mut t.bump_strength, 0.0..=1.0));
+                ui.end_row();
+            }
+        }
+    });
+    if m.texture.as_ref().is_some_and(|t| t.image.is_none() && t.bump.is_none()) {
+        m.texture = None;
+    }
+    if let Some(bump) = pick {
+        let d = rfd::FileDialog::new().add_filter("Picture", &["png", "jpg", "jpeg"]);
+        TEXTURE_PICK.lock().unwrap().get_or_insert_with(Default::default).pick(ui.ctx(), (m.id.clone(), bump), d);
+    }
 }
 
 /// A machine and one of its laser modules: (machine id, laser id).

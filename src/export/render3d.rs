@@ -7,7 +7,9 @@ use crate::library::{Category, Library};
 use crate::model::State;
 use crate::model::assembly::{Solid, SolidKey, V3};
 use crate::model::preview::{colour_palette, sheet_palette};
+use crate::library::textures::{self, Loaded};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Where the assembly is looked at from. Z is up; `yaw` turns around it (0 = from the front, the
 /// -Y side; 90 = from the right, +X), `pitch` is the angle above the floor.
@@ -196,7 +198,7 @@ impl Projector {
 }
 
 /// What a part is drawn with.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct Colours {
     pub face: [u8; 3],
     /// The cut walls: charred on wood, else the face colour.
@@ -206,6 +208,8 @@ pub struct Colours {
     pub score: [u8; 3],
     /// 1 = solid; less is see-through.
     pub alpha: f64,
+    /// The material's texture on the top and bottom faces (see `library::textures`).
+    pub texture: Option<Arc<Loaded>>,
 }
 
 /// The parts' geometry and colours, built once per document change. Each part's own shape is
@@ -348,6 +352,8 @@ impl Scene {
                     burn,
                     score: pal.score,
                     alpha: p.opacity.unwrap_or(1.0).clamp(0.05, 1.0),
+                    // A part with its own colour shows that instead.
+                    texture: material.and_then(|m| m.texture.as_ref()).filter(|_| p.color.is_none()).and_then(textures::load),
                 },
             ));
         }
@@ -396,19 +402,7 @@ impl Scene {
             // and stacked layers spread upward.
             let from = [mid[0], mid[1], lo[2]];
             let d = [0, 1, 2].map(|k| ((a[k] + b[k]) / 2.0 - from[k]) * factor);
-            let shift = |p: &mut V3| (0..3).for_each(|k| p[k] += d[k]);
-            solid
-                .faces
-                .iter_mut()
-                .chain(solid.marks.iter_mut())
-                .flatten()
-                .for_each(shift);
-            solid
-                .edges
-                .iter_mut()
-                .chain(solid.scores.iter_mut())
-                .flatten()
-                .for_each(shift);
+            solid.shift(d);
         }
         out.bounds = out.drawn_bounds().or(self.bounds);
         out
@@ -531,6 +525,8 @@ pub struct Look {
     pub shaded: bool,
     /// Draw the floor (its grid, or the shaded floor with the shadows).
     pub floor: bool,
+    /// Show the materials' textures.
+    pub textures: bool,
 }
 
 impl Default for Look {
@@ -542,6 +538,7 @@ impl Default for Look {
             labels: false,
             shaded: false,
             floor: true,
+            textures: true,
         }
     }
 }
@@ -652,9 +649,15 @@ pub fn render_window(
                 _ if warned => mix(rgb, ALERT, t * 1.5),
                 _ => rgb,
             };
+            // The material's texture on the top and bottom (not when tinted or switched off).
+            let texture = c.texture.clone().filter(|_| look.textures && !chosen && !warned);
+            let ratio = |to: [u8; 3]| -> [f32; 3] { std::array::from_fn(|k| (to[k] as f32 + 1.0) / (c.face[k] as f32 + 1.0)) };
+            // The world directions in which sheet x and y grow (for the bump map's slope).
+            let [tx, ty] = solid.to_sheet.map(|r| [r[0], r[1], r[2]]);
             for tri in &solid.faces {
                 let mut n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
-                let base = if dot(n, solid.up).abs() < 0.5 { c.wall } else { c.face };
+                let wall = dot(n, solid.up).abs() < 0.5;
+                let base = if wall { c.wall } else { c.face };
                 let mut lit = 0.0;
                 let light = if look.shaded {
                     // The side of the face we see.
@@ -668,13 +671,50 @@ pub fn render_window(
                     0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs()
                 };
                 let rgb = tint(base, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
-                cmds.extend(Cmd::tri(&pr, tri, rgb, solid.part, 0.0, lit, alpha));
+                let made = Cmd::tri(&pr, tri, rgb, solid.part, 0.0, lit, alpha);
+                match texture.as_ref().filter(|_| !wall) {
+                    Some(t) => {
+                        // The light the bump map's slope takes away: the light's share along
+                        // sheet x and y (a 1 mm high bump), on the side the face shows.
+                        let (l, w) = if look.shaded { (sun, if dot(n, sun) > 0.0 { DIRECT } else { 0.0 }) } else { (key, 0.33 * dot(n, key).signum()) };
+                        let side = dot(n, solid.up).signum();
+                        let tl = TexLook {
+                            tex: t.clone(),
+                            plain: c.face.map(|v| v as f32),
+                            tint: [1.0; 3],
+                            light: light as f32,
+                            bump: [(w * side * dot(tx, l)) as f32, (w * side * dot(ty, l)) as f32],
+                        };
+                        cmds.extend(made.into_iter().map(|m| m.textured(&pr, solid, &tl)));
+                    }
+                    None => cmds.extend(made),
+                }
             }
             for tri in &solid.marks {
-                cmds.extend(Cmd::tri(&pr, tri, tint(c.burn, 0.2), solid.part, 2e-4, 0.0, alpha));
+                let made = Cmd::tri(&pr, tri, tint(c.burn, 0.2), solid.part, 2e-4, 0.0, alpha);
+                match &texture {
+                    // Engraving darkens the texture as the burn colour darkens the plain sheet,
+                    // in the light the face gets.
+                    Some(t) => {
+                        let n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+                        let light = if look.shaded {
+                            AMBIENT + 0.08 * dot(n, fwd).abs() + DIRECT * dot(if dot(n, fwd) > 0.0 { n.map(|v| -v) } else { n }, sun).max(0.0)
+                        } else {
+                            0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs()
+                        };
+                        let tl = TexLook { tex: t.clone(), plain: c.face.map(|v| v as f32), tint: ratio(c.burn), light: light as f32, bump: [0.0; 2] };
+                        cmds.extend(made.into_iter().map(|m| m.textured(&pr, solid, &tl)));
+                    }
+                    None => cmds.extend(made),
+                }
             }
+            let score_look = texture.as_ref().map(|t| TexLook { tex: t.clone(), plain: c.face.map(|v| v as f32), tint: ratio(c.score), light: 1.0, bump: [0.0; 2] });
             for l in &solid.scores {
-                cmds.extend(Cmd::line(&pr, l, tint(c.score, 0.2), line_w, 1e-3, alpha));
+                let made = Cmd::line(&pr, l, tint(c.score, 0.2), line_w, 1e-3, alpha);
+                cmds.extend(made.map(|m| match &score_look {
+                    Some(tl) => m.textured(&pr, solid, tl),
+                    None => m,
+                }));
             }
             let edge = match () {
                 _ if chosen => look.accent,
@@ -823,6 +863,7 @@ enum Cmd {
         alpha: f32,
         /// Its rows: lowest and highest y.
         y: [f64; 2],
+        tex: Option<Box<Tex>>,
     },
     Line {
         p: [[f64; 3]; 2],
@@ -831,7 +872,43 @@ enum Cmd {
         bias: f64,
         alpha: f32,
         y: [f64; 2],
+        tex: Option<Box<Tex>>,
     },
+}
+
+/// How a part's material texture colours a triangle or line, per sample.
+#[derive(Clone)]
+struct TexLook {
+    tex: Arc<Loaded>,
+    /// The colour without a picture (a bump map alone).
+    plain: [f32; 3],
+    /// The picture's colour is multiplied by this (1 on the face; darker for engraving and scores).
+    tint: [f32; 3],
+    /// The light on the face (as the plain colour gets it).
+    light: f32,
+    /// How the bump map's slope along sheet x and y takes light away.
+    bump: [f32; 2],
+}
+
+/// A `TexLook` with where the corners lie on the sheet (mm); a line uses the first two.
+struct Tex {
+    look: TexLook,
+    at: [[f64; 2]; 3],
+}
+
+impl Tex {
+    /// The colour at weights `w` of the corners.
+    fn colour(&self, w: [f64; 3]) -> [u8; 3] {
+        let x = w[0] * self.at[0][0] + w[1] * self.at[1][0] + w[2] * self.at[2][0];
+        let y = w[0] * self.at[0][1] + w[1] * self.at[1][1] + w[2] * self.at[2][1];
+        let t = &self.look;
+        let base = t.tex.colour(x, y).unwrap_or(t.plain);
+        let mut light = t.light;
+        if let Some([sx, sy]) = t.tex.slope(x, y) {
+            light -= sx as f32 * t.bump[0] + sy as f32 * t.bump[1];
+        }
+        std::array::from_fn(|k| (base[k] * t.tint[k] * light.max(0.0)).clamp(0.0, 255.0) as u8)
+    }
 }
 
 impl Cmd {
@@ -843,7 +920,7 @@ impl Cmd {
                 return None;
             };
             let y = [a[1].min(b[1]).min(c[1]), a[1].max(b[1]).max(c[1])];
-            Some(Cmd::Tri { p: [a, b, c], rgb, id, bias, sun, alpha, y })
+            Some(Cmd::Tri { p: [a, b, c], rgb, id, bias, sun, alpha, y, tex: None })
         };
         match make(tri) {
             Some(c) => vec![c],
@@ -864,7 +941,20 @@ impl Cmd {
             *l
         };
         let (a, b) = (pr.project(l[0])?, pr.project(l[1])?);
-        Some(Cmd::Line { p: [a, b], rgb, width, bias, alpha, y: [a[1].min(b[1]), a[1].max(b[1])] })
+        Some(Cmd::Line { p: [a, b], rgb, width, bias, alpha, y: [a[1].min(b[1]), a[1].max(b[1])], tex: None })
+    }
+
+    /// Coloured by a texture: where its corners lie on `solid`'s sheet, from their projection.
+    fn textured(mut self, pr: &Projector, solid: &Solid, look: &TexLook) -> Cmd {
+        let sheet = |q: [f64; 3]| solid.sheet(pr.unproject(q[0], q[1], q[2]));
+        match &mut self {
+            Cmd::Tri { p, tex, .. } => *tex = Some(Box::new(Tex { look: look.clone(), at: p.map(sheet) })),
+            Cmd::Line { p, tex, .. } => {
+                let (a, b) = (sheet(p[0]), sheet(p[1]));
+                *tex = Some(Box::new(Tex { look: look.clone(), at: [a, b, b] }));
+            }
+        }
+        self
     }
 }
 
@@ -987,13 +1077,13 @@ impl Raster<'_> {
     fn run(&mut self, c: &Cmd) {
         let (top, bottom) = (self.oy as f64, (self.oy + self.h) as f64);
         match *c {
-            Cmd::Tri { p, rgb, id, bias, sun, alpha, y } if y[1] >= top && y[0] < bottom => {
+            Cmd::Tri { p, rgb, id, bias, sun, alpha, y, ref tex } if y[1] >= top && y[0] < bottom => {
                 (self.sun, self.alpha) = (sun, alpha);
-                self.fill(p, rgb, id, bias);
+                self.fill(p, rgb, id, bias, tex.as_deref());
             }
-            Cmd::Line { p, rgb, width, bias, alpha, y } if y[1] >= top - width && y[0] < bottom + width => {
+            Cmd::Line { p, rgb, width, bias, alpha, y, ref tex } if y[1] >= top - width && y[0] < bottom + width => {
                 self.alpha = alpha;
-                self.stroke(p, rgb, width, bias);
+                self.stroke(p, rgb, width, bias, tex.as_deref());
             }
             _ => {}
         }
@@ -1001,7 +1091,7 @@ impl Raster<'_> {
 
     /// Fill a projected triangle where it is nearer than what is there. `bias` pulls it toward the
     /// eye (a fraction of its depth), so marks on a face win over the face.
-    fn fill(&mut self, [a, b, c]: [[f64; 3]; 3], rgb: [u8; 3], id: u64, bias: f64) {
+    fn fill(&mut self, [a, b, c]: [[f64; 3]; 3], rgb: [u8; 3], id: u64, bias: f64, tex: Option<&Tex>) {
         let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
         if area.abs() < 1e-12 {
             return;
@@ -1053,6 +1143,15 @@ impl Raster<'_> {
                 let qi = wa * qa + wb * qb + wc * qc;
                 let z = if self.perspective { 1.0 / qi } else { qi } * k;
                 let i = row + x;
+                // Textured: the weights in the world (perspective-correct), for the sheet point.
+                let rgb = match tex {
+                    Some(t) if (z as f32) < self.depth[i] => t.colour(if self.perspective {
+                        [wa * qa / qi, wb * qb / qi, wc * qc / qi]
+                    } else {
+                        [wa, wb, wc]
+                    }),
+                    _ => rgb,
+                };
                 if self.alpha < 1.0 {
                     if (z as f32) < self.depth[i] {
                         self.rgb[i] = blend(self.rgb[i], rgb, self.alpha);
@@ -1071,7 +1170,7 @@ impl Raster<'_> {
     /// Draw a projected line `width` px wide where it is not behind a face (with a depth `bias`
     /// toward the eye). Its samples are a fixed step apart along the whole line, so a band or a
     /// window draws the same pixels as the whole picture.
-    fn stroke(&mut self, [a, b]: [[f64; 3]; 2], rgb: [u8; 3], width: f64, bias: f64) {
+    fn stroke(&mut self, [a, b]: [[f64; 3]; 2], rgb: [u8; 3], width: f64, bias: f64, tex: Option<&Tex>) {
         let half = ((width - 1.0) / 2.0).max(0.0);
         let (lo, hi) = (-(half.floor() as isize), half.ceil() as isize);
         // Only the stretch over this band (with room for the width): t0..t1 along a → b.
@@ -1104,6 +1203,10 @@ impl Raster<'_> {
             let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
             let qi = qa + (qb - qa) * t;
             let z = (if self.perspective { 1.0 / qi } else { qi }) * (1.0 - bias);
+            let rgb = tex.map_or(rgb, |x| {
+                let tw = if self.perspective { (1.0 - t) * qa / qi } else { 1.0 - t };
+                x.colour([tw, 1.0 - tw, 0.0])
+            });
             for dy in lo..=hi {
                 for dx in lo..=hi {
                     let (px, py) = (x.floor() as isize + dx, y.floor() as isize + dy);
@@ -1209,6 +1312,8 @@ pub struct Shot {
     pub shaded: bool,
     /// Draw the floor.
     pub floor: bool,
+    /// Show the materials' textures.
+    pub textures: bool,
     /// Parts drawn see-through for this picture only (the parts' own opacity otherwise).
     pub ghost: Vec<u64>,
     /// How solid the ghosted parts are, 0.05 to 1.
@@ -1230,6 +1335,7 @@ impl Default for Shot {
             clashes: false,
             shaded: false,
             floor: true,
+            textures: true,
             ghost: Vec::new(),
             ghost_opacity: 0.25,
         }
@@ -1289,6 +1395,7 @@ impl Shot {
             labels: self.labels,
             shaded: self.shaded,
             floor: self.floor,
+            textures: self.textures,
             ..Look::default()
         }
     }
@@ -1669,6 +1776,7 @@ mod tests {
                 color: Some([220, 180, 130]),
                 burn_colour: None,
                 settings: vec![],
+                texture: None,
             });
             d.s.material = Some("m".into());
             d.s.part_mut(id).unwrap().thickness = Some(40.0);
@@ -1800,6 +1908,49 @@ mod tests {
         let cam = Camera { target: [30.0, 20.0, 3.0], yaw: 0.0, pitch: 40.0, distance: 5.0, ortho: false };
         let f = render(&scene, &cam, 100, 80, 1, &[], &Look::default());
         assert!(f.ids.iter().filter(|i| **i == id).count() > 100 * 80 / 2);
+    }
+
+    #[test]
+    fn a_texture_colours_the_faces_and_engraving_darkens_it() {
+        use crate::library::Material;
+        use crate::library::textures::{Texture, add_bytes};
+        let img = image::RgbImage::from_pixel(2, 2, image::Rgb([40, 160, 220]));
+        let mut png = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let name = add_bytes(png.get_ref()).unwrap();
+        let (mut d, id) = panel_doc();
+        let mut lib = Library::default();
+        lib.put_material(Material {
+            id: "m".into(),
+            name: "m".into(),
+            category: Category::Wood,
+            thickness: 3.0,
+            notes: String::new(),
+            source: String::new(),
+            color: Some([220, 180, 130]),
+            burn_colour: None,
+            settings: vec![],
+            texture: Some(Texture { image: Some(name), bump: None, size: [20.0, 20.0], bump_strength: 0.5 }),
+        });
+        d.s.material = Some("m".into());
+        // An engraved square on the left half of the plate.
+        let mark = d.add("mark", Op::Engrave, Shape::path(Contour::rect(5.0, 5.0, 20.0, 30.0, 0.0)));
+        d.s.part_mut(id).unwrap().items.push(mark);
+        let scene = Scene::new(&d.s, &lib);
+        let cam = Camera::fit(scene.bounds, 0.0, 90.0, 200.0, 200.0, true);
+        let px = |look: &Look, x: usize| {
+            let f = render(&scene, &cam, 200, 200, 1, &[], look);
+            let i = (100 * 200 + x) * 4;
+            [f.rgba[i], f.rgba[i + 1], f.rgba[i + 2]]
+        };
+        let on = Look::default();
+        // The plain face is blue from the picture; the engraving a darker blue.
+        let (face, burnt) = (px(&on, 140), px(&on, 60));
+        assert!(face[2] > face[0] + 60, "{face:?}");
+        assert!(burnt[2] > burnt[0] && burnt[2] < face[2] - 40, "{burnt:?} {face:?}");
+        // Switched off: the material's own colour.
+        let off = px(&Look { textures: false, ..on }, 140);
+        assert!(off[0] > off[2], "{off:?}");
     }
 
     #[test]

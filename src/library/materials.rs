@@ -171,6 +171,9 @@ pub struct Material {
     pub source: String,
     #[serde(default)]
     pub settings: Vec<Setting>,
+    /// How its surface looks in 3D: a picture and/or a bump map (see `textures`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<super::textures::Texture>,
 }
 
 impl Material {
@@ -245,7 +248,7 @@ mod tests {
     #[test]
     fn named_profiles() {
         let engrave = |name: &str, power: f64| Setting { name: name.into(), power, ..Setting::new("m", "l", Operation::Engrave) };
-        let mut m = Material { id: "oak".into(), name: "Oak".into(), category: Category::Wood, thickness: 3.0, notes: String::new(), source: String::new(), color: None, burn_colour: None, settings: vec![engrave("Photo", 20.0)] };
+        let mut m = Material { id: "oak".into(), name: "Oak".into(), category: Category::Wood, thickness: 3.0, notes: String::new(), source: String::new(), color: None, burn_colour: None, settings: vec![engrave("Photo", 20.0)], texture: None };
         assert_eq!(m.setting("m", None, Operation::Engrave).unwrap().name, "Photo", "without an unnamed one the first is the default");
         m.put(engrave("", 30.0));
         m.put(engrave("Dark", 60.0));

@@ -394,7 +394,8 @@ pub fn extract(zip: &[u8], into: &Path) -> Result<Vec<String>, String> {
             continue;
         };
         let rest = if top { name.split_once('/').map_or("", |(_, r)| r) } else { name.as_str() };
-        if f.is_dir() || (rest != MANIFEST && !(rest.starts_with(".scriber/") && rest.ends_with(".json"))) {
+        let texture = rest.strip_prefix(".scriber/textures/").is_some_and(super::textures::valid_name);
+        if f.is_dir() || (rest != MANIFEST && !texture && !(rest.starts_with(".scriber/") && rest.ends_with(".json"))) {
             continue;
         }
         let parts: Vec<&str> = rest.split('/').collect();
@@ -403,8 +404,9 @@ pub fn extract(zip: &[u8], into: &Path) -> Result<Vec<String>, String> {
             continue;
         }
         let mut buf = Vec::new();
-        if f.size() > MAX_JSON || f.by_ref().take(MAX_JSON + 1).read_to_end(&mut buf).is_err() || buf.len() as u64 > MAX_JSON {
-            skipped.push(format!("{rest}: larger than 1 MB or unreadable"));
+        let max = if texture { super::textures::MAX_BYTES } else { MAX_JSON };
+        if f.size() > max || f.by_ref().take(max + 1).read_to_end(&mut buf).is_err() || buf.len() as u64 > max {
+            skipped.push(format!("{rest}: larger than {} MB or unreadable", max >> 20));
             continue;
         }
         written += 1;
@@ -425,6 +427,8 @@ pub struct Repo {
     pub materials: Vec<Material>,
     /// Files that were skipped, and why.
     pub problems: Vec<String>,
+    /// Texture files (name → base64), only from a library zip (a source's stay in its folder).
+    pub textures: std::collections::BTreeMap<String, String>,
 }
 
 pub fn read_repo(dir: &Path) -> Result<Repo, String> {
@@ -432,7 +436,7 @@ pub fn read_repo(dir: &Path) -> Result<Repo, String> {
     let mut problems = Vec::new();
     let machines = items(&dir.join(FOLDER).join("machines"), Machine::check, |m| &m.id, &mut problems);
     let materials = items(&dir.join(FOLDER).join("materials"), Material::check, |m| &m.id, &mut problems);
-    Ok(Repo { manifest, machines, materials, problems })
+    Ok(Repo { manifest, machines, materials, problems, textures: Default::default() })
 }
 
 pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
@@ -796,6 +800,12 @@ fn bump(v: &str) -> String {
 /// more are removed, everything else (`.git`, README, …) stays. An existing manifest keeps its
 /// metadata (its `library_version`, when it has one, is bumped when something changed); a new one
 /// gets `name` (default: the folder name) and `description`. No git: the person commits and pushes.
+/// The texture files of the materials among `files` (`.scriber/textures/<name>`, bytes).
+fn texture_files(lib: &Library, files: &[(String, String)]) -> Vec<(String, Vec<u8>)> {
+    let mats: Vec<&Material> = files.iter().filter_map(|(rel, _)| rel.strip_prefix(&format!("{FOLDER}/materials/"))?.strip_suffix(".json")).filter_map(|id| lib.material(id)).collect();
+    exchange::texture_files(&mats).into_iter().map(|(n, b)| (format!("{FOLDER}/textures/{n}"), b)).collect()
+}
+
 pub fn export_repository(lib: &Library, dir: &Path, machines: Option<&[String]>, materials: Option<&[String]>, name: Option<&str>, description: Option<&str>) -> Result<Exported, String> {
     let files = own_files(lib, machines, materials)?;
     let (own_machines, own_materials) = own_ids(lib);
@@ -809,6 +819,14 @@ pub fn export_repository(lib: &Library, dir: &Path, machines: Option<&[String]>,
             Err(_) => out.added.push(rel.clone()),
         }
         std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| std::fs::write(&path, text)).map_err(|e| io(&path, e))?;
+    }
+    // Texture files are named after their content: one already there is the same.
+    for (rel, bytes) in texture_files(lib, &files) {
+        let path = rel.split('/').fold(dir.to_path_buf(), |p, c| p.join(c));
+        if !path.is_file() {
+            std::fs::create_dir_all(path.parent().unwrap()).and_then(|_| std::fs::write(&path, bytes)).map_err(|e| io(&path, e))?;
+            out.added.push(rel);
+        }
     }
     for (sub, keep) in [("machines", &own_machines), ("materials", &own_materials)] {
         let Ok(entries) = std::fs::read_dir(dir.join(FOLDER).join(sub)) else { continue };
@@ -851,6 +869,10 @@ pub fn export_zip(lib: &Library, path: &Path, machines: Option<&[String]>, mater
         w.start_file(rel, opts).map_err(|e| io(&e))?;
         w.write_all(text.as_bytes()).map_err(|e| io(&e))?;
     }
+    for (rel, bytes) in texture_files(lib, &files) {
+        w.start_file(rel, opts).map_err(|e| io(&e))?;
+        w.write_all(&bytes).map_err(|e| io(&e))?;
+    }
     w.finish().map_err(|e| io(&e))?;
     let count = |sub: &str| files.iter().filter(|(p, _)| p.starts_with(&format!("{FOLDER}/{sub}/"))).count();
     Ok((count("machines"), count("materials")))
@@ -868,6 +890,12 @@ pub fn read_zip(path: &Path) -> Result<Repo, String> {
     let out = extract(&bytes, &tmp).and_then(|skipped| {
         let mut repo = read_repo(&tmp)?;
         repo.problems.extend(skipped);
+        let dir = tmp.join(FOLDER).join("textures");
+        for p in std::fs::read_dir(&dir).into_iter().flatten().flatten().map(|e| e.path()) {
+            if let (Some(n), Ok(b)) = (p.file_name().map(|n| n.to_string_lossy().to_string()), std::fs::read(&p)) {
+                repo.textures.insert(n, base64::Engine::encode(&base64::engine::general_purpose::STANDARD, b));
+            }
+        }
         Ok(repo)
     });
     let _ = std::fs::remove_dir_all(&tmp);

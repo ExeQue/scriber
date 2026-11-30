@@ -52,6 +52,21 @@ pub struct SaveMaterial {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct SetMaterialTexture {
+    /// Material id.
+    pub material: String,
+    /// A PNG or JPEG picture of the material's surface (absolute path); "" removes it.
+    pub image: Option<String>,
+    /// A greyscale height map (light = high) for grain or roughness (absolute path); "" removes it.
+    pub bump: Option<String>,
+    /// The size in mm the pictures cover on the sheet, [width, height]; they repeat beyond it.
+    /// Needed the first time.
+    pub size: Option<[f64; 2]>,
+    /// How strong the bump map looks, 0 to 1; default 0.5.
+    pub bump_strength: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct SetMaterialSetting {
     /// Material id.
     pub material: String,
@@ -212,6 +227,48 @@ impl Server {
         }
     }
 
+    #[tool(description = "Give a material a texture for the 3D view: a picture of its surface (image) and/or a bump map (bump: greyscale, light = high) for grain, covering size [w, h] mm on the sheet and repeating beyond. Engraving and scores darken it as the burn colour darkens the plain sheet; the cut walls keep their colour. The files are kept in Scriber's textures folder (and travel with library exports). \"\" removes a picture; with neither left the texture goes. Returns the material.")]
+    fn set_material_texture(&self, Parameters(p): Parameters<SetMaterialTexture>) -> ToolResult {
+        use crate::library::textures::{self, Texture};
+        let keep = |path: &Option<String>| -> Result<Option<Option<String>>, String> {
+            match path.as_deref() {
+                None => Ok(None),
+                Some("") => Ok(Some(None)),
+                Some(f) => textures::add(std::path::Path::new(f)).map(|n| Some(Some(n))),
+            }
+        };
+        let (image, bump) = match (keep(&p.image), keep(&p.bump)) {
+            (Ok(i), Ok(b)) => (i, b),
+            (Err(e), _) | (_, Err(e)) => return fail(e),
+        };
+        if p.size.is_some_and(|s| !(s[0] > 0.0 && s[1] > 0.0 && s[0].is_finite() && s[1].is_finite())) {
+            return fail("size is [width, height] in mm, both more than 0");
+        }
+        let r = library::update(|lib| {
+            let mut m = lib.material(&p.material).cloned().ok_or(format!("no material with id {}", p.material))?;
+            let mut t = match (m.texture.take(), p.size) {
+                (Some(t), _) => t,
+                (None, Some(size)) => Texture { image: None, bump: None, size, bump_strength: 0.5 },
+                (None, None) => return Err("give size: the mm the texture covers on the sheet".into()),
+            };
+            if let Some(i) = image {
+                t.image = i;
+            }
+            if let Some(b) = bump {
+                t.bump = b;
+            }
+            t.size = p.size.unwrap_or(t.size);
+            t.bump_strength = p.bump_strength.unwrap_or(t.bump_strength).clamp(0.0, 1.0);
+            m.texture = (t.image.is_some() || t.bump.is_some()).then_some(t);
+            lib.put_material(m.clone());
+            Ok(m)
+        });
+        match r {
+            Ok(m) => ok(json!(m)),
+            Err(e) => fail(e),
+        }
+    }
+
     #[tool(description = "Add a material (no id: name and thickness needed) or change an existing one's name, thickness, category, notes, color (the sheet colour in the laser preview, [r, g, b]; [] clears it) or burn_colour (the colour a full burn leaves in the preview, [r, g, b]; [] clears it). Returns it with its id.")]
     fn save_material(&self, Parameters(p): Parameters<SaveMaterial>) -> ToolResult {
         let r = library::update(|lib| {
@@ -220,7 +277,7 @@ impl Server {
                 None => {
                     let name = p.name.clone().ok_or("a new material needs a name")?;
                     let thickness = p.thickness.ok_or("a new material needs a thickness")?;
-                    Material { id: lib.new_id(&name), name, category: Category::Other, thickness, notes: String::new(), source: String::new(), color: None, burn_colour: None, settings: Vec::new() }
+                    Material { id: lib.new_id(&name), name, category: Category::Other, thickness, notes: String::new(), source: String::new(), color: None, burn_colour: None, settings: Vec::new(), texture: None }
                 }
             };
             m.name = p.name.unwrap_or(m.name);

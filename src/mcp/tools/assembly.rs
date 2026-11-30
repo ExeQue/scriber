@@ -103,6 +103,8 @@ pub struct Export3dPng {
     pub shaded: bool,
     /// Draw the floor (grid, or the shaded floor with shadows). Default true.
     pub floor: Option<bool>,
+    /// Show the materials' textures (set with set_material_texture). Default true.
+    pub textures: Option<bool>,
     /// Parts drawn see-through in this picture only (for assembly steps: the parts already in
     /// place faded, the new one solid). The document is not changed.
     #[serde(default)]
@@ -157,6 +159,7 @@ fn shot(p: &Export3dPng, size: [usize; 2]) -> Result<render3d::Shot, String> {
         clashes: p.clashes,
         shaded: p.shaded,
         floor: p.floor.unwrap_or(true),
+        textures: p.textures.unwrap_or(true),
         ghost: p.ghost.clone(),
         ghost_opacity: p.ghost_opacity.unwrap_or(0.25),
     })
@@ -522,7 +525,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside, framed on what is left (a close-up of that end). Cut walls of wood and plywood/MDF parts are drawn charred, as the laser leaves them. clashes: show interference in red. shaded: sunlight, shadows and a floor, for a picture of the finished piece. floor: false leaves the floor out. ghost: part ids drawn see-through in this picture only (a part's own opacity is set with update_part). Without a path the image is returned so you can look at it."
+        description = "Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside, framed on what is left (a close-up of that end). Cut walls of wood and plywood/MDF parts are drawn charred, as the laser leaves them. clashes: show interference in red. shaded: sunlight, shadows and a floor, for a picture of the finished piece. floor: false leaves the floor out. textures: false shows the materials without their textures. ghost: part ids drawn see-through in this picture only (a part's own opacity is set with update_part). Without a path the image is returned so you can look at it."
     )]
     fn export_3d_png(&self, Parameters(p): Parameters<Export3dPng>) -> ToolResult {
         let shot = match shot(&p, [1024, 768]) {

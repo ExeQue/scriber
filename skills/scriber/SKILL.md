@@ -146,6 +146,10 @@ To follow a review:
   folder (new, or an existing git repository updated in place); the person commits and pushes.
 - Add or correct a material with `save_material` and `set_material_setting`. Ask before changing
   numbers the person already tuned.
+- How the 3D view looks: `set_material_texture` gives a material a picture of its surface (`image`)
+  and/or a bump map (`bump`, greyscale, light = high) covering `size` [w, h] mm of the sheet,
+  repeating; engraving and scores darken it. `export_3d_png`/`export_3d_gif` `textures: false` leave
+  them out.
 - How the preview looks: `save_material` `burn_colour` is the colour a full burn leaves (dark brown
   on kraft, silver on black metal card; `[]` = a darker shade of the sheet). A setting's
   `preview_opacity` (0-1, `set_material_setting`) says how dark it burns; without it the preview
