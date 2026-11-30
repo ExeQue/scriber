@@ -3,6 +3,8 @@
 //! Click a part to select it (Shift adds); drag a selected part to move it over the floor (Shift:
 //! up and down). Double-click a part to edit its shapes in 2D.
 
+mod nav_cube;
+
 use super::App;
 use crate::export::render3d::{Camera, Look, Projector, Scene, VIEWS, render};
 use crate::library;
@@ -82,6 +84,8 @@ pub(super) struct View3d {
     hover_other: (usize, [i32; 2]),
     /// Tab presses taken from egui's input while picking faces (see `raw_input_hook`).
     pub face_tabs: usize,
+    /// The navigation cube in the top-right corner.
+    nav: nav_cube::NavCube,
 }
 
 /// A mate being made: its kind and numbers, and the first face once picked.
@@ -203,6 +207,7 @@ impl View3d {
             hover_face: None,
             hover_other: (0, [0, 0]),
             face_tabs: 0,
+            nav: Default::default(),
         }
     }
 
@@ -346,6 +351,7 @@ impl App {
             v.cam = Camera::fit(v.scene.bounds, v.cam.yaw, v.cam.pitch, w, h, v.cam.ortho);
         }
         let before = v.cam;
+        v.nav.update(ui, rect, &mut v.cam, &mut v.auto_fit, now);
 
         // ---------- input ----------
         let shift = ui.input(|i| i.modifiers.shift);
@@ -609,6 +615,7 @@ impl App {
             );
         }
         axes(&painter, rect, &v.cam, theme.text);
+        v.nav.paint(&painter, rect, &v.cam);
         let hint = if v.scene.parts.is_empty() {
             "No parts yet. Select shapes in 2D, then 3D ▸ Add part."
         } else {

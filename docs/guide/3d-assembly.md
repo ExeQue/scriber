@@ -59,6 +59,7 @@ back to the drawing. The drawing and the assembly are saved together in the `.sc
 | Zoom | Mouse wheel, or <kbd>Ctrl</kbd>+<kbd>+</kbd> and <kbd>Ctrl</kbd>+<kbd>−</kbd> |
 | Show every part | **Fit** or <kbd>Z</kbd> (or double-click the middle button) |
 | Look from a side | **Look from**: Iso, Front, Top, Right, Left, Back |
+| Look from a side, edge or corner | Click the navigation cube (top-right): a face looks straight at that side, an edge or a corner looks from between its sides. Drag the cube to turn the view; the house beside it goes back to the starting view. |
 | No perspective | **Parallel**: edges that are parallel stay parallel, good for checking fits |
 | Select a part | Click it (Shift+click adds or removes), or click it in the parts list |
 | Move a part | Drag a selected part: over the floor, or with the screen when you look from the side. Shift+drag moves it up and down. Moves go in whole millimetres. |
@@ -71,6 +72,10 @@ back to the drawing. The drawing and the assembly are saved together in the `.sc
 
 The floor grid has 10 mm squares, with a darker line every 100 mm. The axes in the corner show
 which way X (red), Y (green) and Z (blue, up) point.
+
+The navigation cube in the top-right corner turns with the view. Its faces are named as the
+**Look from** views: Front looks along +Y, Right along −X, Top straight down (Z is up). The part
+under the pointer lights up, so you can see whether a click takes a face, an edge or a corner.
 
 ## Place a part exactly
 
