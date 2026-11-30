@@ -7,13 +7,10 @@ use eframe::egui;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
-/// Frame rates a GIF plays exactly: it keeps frame times in hundredths of a second.
-const FPS: [u32; 7] = [50, 25, 20, 10, 5, 4, 2];
-
 pub(super) struct GifExport {
     pub open: bool,
     size: [usize; 2],
-    fps: u32,
+    fps: f64,
     seconds: f64,
     degrees: f64,
     /// Turn clockwise seen from above instead of counter-clockwise.
@@ -31,7 +28,7 @@ impl Default for GifExport {
         GifExport {
             open: false,
             size: [800, 600],
-            fps: 25,
+            fps: 25.0,
             seconds: 4.0,
             degrees: 360.0,
             reverse: false,
@@ -45,8 +42,8 @@ impl Default for GifExport {
 impl GifExport {
     fn spin(&self) -> Spin {
         Spin {
-            frames: (self.seconds * self.fps as f64).round().max(2.0) as usize,
-            fps: self.fps as f64,
+            frames: (self.seconds * self.fps).round().max(2.0) as usize,
+            fps: self.fps,
             degrees: if self.reverse { -self.degrees } else { self.degrees },
             explode_cycle: if self.explode { 0.6 } else { 0.0 },
             once: self.once,
@@ -93,11 +90,8 @@ impl App {
                     });
                     ui.end_row();
                     ui.label("Frame rate");
-                    egui::ComboBox::from_id_salt("gif-fps").selected_text(format!("{} fps", g.fps)).show_ui(ui, |ui| {
-                        for f in FPS {
-                            ui.selectable_value(&mut g.fps, f, format!("{f} fps"));
-                        }
-                    });
+                    ui.add(egui::DragValue::new(&mut g.fps).range(1.0..=50.0).speed(0.2).max_decimals(1).suffix(" fps"))
+                        .on_hover_text("A GIF keeps frame times in hundredths of a second, so 50, 25, 20, 10, 5, 4, 2 and 1 fps play exactly; other rates are rounded to the nearest of those times.");
                     ui.end_row();
                     ui.label("Length");
                     ui.add(egui::DragValue::new(&mut g.seconds).range(0.2..=60.0).speed(0.1).fixed_decimals(1).suffix(" s"));
@@ -118,7 +112,9 @@ impl App {
                         ui.colored_label(crate::gui::theme::get().error, e);
                     }
                     None => {
-                        ui.label(format!("{} frames, {:.1} s", spin.frames, spin.frames as f64 / g.fps as f64));
+                        let (cs, real) = spin.delay();
+                        let rate = if (real - g.fps).abs() < 0.05 { String::new() } else { format!(", plays at {real:.1} fps") };
+                        ui.label(format!("{} frames, {:.1} s{rate}", spin.frames, spin.frames as f64 * cs as f64 / 100.0));
                     }
                 }
                 ui.horizontal(|ui| {
