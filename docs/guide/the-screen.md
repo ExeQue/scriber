@@ -40,7 +40,7 @@ The ribbon under the menu bar holds every tool, grouped in tabs:
 | **Arrange** | Stretch, join, explode, align, break, extend, lengthen, copy laser settings, group, show only selection, select similar, quick select |
 | **Laser** | Machine and material, export, Machines & materials… |
 | **View** | Zoom, Preview, 3D view, toggles for the grid, guide lines, comments, measure on hover and the command line |
-| **3D** | The [3D assembly](./3d-assembly): 3D view, where to look from, add, copy and remove parts, mates between faces, labels, interference, explode and STL export, turn and place them |
+| **3D** | The [3D assembly](./3d-assembly): 3D view, shaded view and floor, where to look from, add, copy and remove parts, mates between faces, labels, interference, explode, PNG and STL export, turn and place them |
 
 ![The Laser tab of the ribbon: machine, laser and material pickers, the export buttons and Machines & materials](/screenshots/ribbon-laser.webp)
 

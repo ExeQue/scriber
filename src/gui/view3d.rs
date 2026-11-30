@@ -70,6 +70,8 @@ pub(super) struct View3d {
     pub broken: String,
     /// The last check (when clashes are shown).
     report: Option<Report>,
+    /// A check running in the background, for this document revision.
+    checking: Option<(u64, std::sync::mpsc::Receiver<Report>)>,
     /// What is drawn: the scene exploded, cut open and with its clashes, and what it was made from.
     shown: Scene,
     shown_key: String,
@@ -195,6 +197,7 @@ impl View3d {
             mating: None,
             broken: String::new(),
             report: None,
+            checking: None,
             shown: Scene::default(),
             shown_key: String::new(),
             hover_face: None,
@@ -275,13 +278,33 @@ impl App {
                     d.touch();
                 }
                 v.scene.update(&d.s, &lib);
-                v.report = v.clashes.then(|| d.s.check_assembly(&lib));
+                v.report = None;
                 v.scene_rev = Some(d.rev);
                 v.selected.retain(|id| d.s.part(*id).is_some());
                 v.changed_at = now;
             }
-            if v.clashes && v.report.is_none() {
-                v.report = Some(d.s.check_assembly(&library::get().clone()));
+            // The check takes a while on big assemblies: it runs beside the view, which keeps
+            // drawing; a check of an older revision is thrown away.
+            if v.clashes && v.report.is_none() && v.checking.as_ref().is_none_or(|c| c.0 != d.rev) {
+                let (tx, rx) = std::sync::mpsc::channel();
+                let (s, lib) = (d.s.clone(), library::get().clone());
+                std::thread::spawn(move || _ = tx.send(s.check_assembly(&lib)));
+                v.checking = Some((d.rev, rx));
+            }
+            if let Some((rev, rx)) = &v.checking {
+                match rx.try_recv() {
+                    Ok(r) => {
+                        if *rev == d.rev && v.clashes {
+                            v.report = Some(r);
+                            v.shown_key.clear();
+                        }
+                        v.checking = None;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => {
+                        ctx.request_repaint_after(std::time::Duration::from_millis(100))
+                    }
+                    Err(_) => v.checking = None,
+                }
             }
         }
         // Explode glides out and back in.
@@ -1185,6 +1208,12 @@ impl App {
                                 format!("{} goes below the floor", name(*id)),
                             );
                         }
+                    }
+                    None if v.clashes => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label(egui::RichText::new("Checking…").weak());
+                        });
                     }
                     None => {
                         _ = ui

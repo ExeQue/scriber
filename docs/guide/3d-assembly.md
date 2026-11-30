@@ -4,7 +4,7 @@ Most laser projects are flat parts that become something solid: a box, a lamp, a
 view shows them put together, so you can check that the sides meet, the slots line up and the
 engraving faces the right way before you cut anything.
 
-![A box of five parts in the 3D view, with the front selected and its place in the parts panel](/screenshots/3d-assembly.webp)
+![A windmill of 36 laser-cut parts in the 3D view, with one wall panel selected and its settings in the parts panel](/screenshots/3d-assembly.webp)
 
 The drawing stays the place where you design. A **part** in 3D is made of shapes from the drawing:
 its cut outline, with the holes inside it, becomes a solid as thick as the material, and its
@@ -47,6 +47,8 @@ back to the drawing. The drawing and the assembly are saved together in the `.sc
 | Undo | <kbd>Ctrl</kbd>+<kbd>Z</kbd>, as in 2D: parts share the drawing's undo |
 | More | Right-click a part: opacity, grounded, turn, lay flat, on floor, duplicate, edit in 2D, delete. Right-click empty space: fit, shaded, floor, labels, explode, interference. |
 
+![Right-clicking a wall panel: its opacity, grounded, turn, lay flat, on floor, duplicate, edit in 2D and delete](/screenshots/3d-context-menu.webp)
+
 The floor grid has 10 mm squares, with a darker line every 100 mm. The axes in the corner show
 which way X (red), Y (green) and Z (blue, up) point.
 
@@ -78,6 +80,8 @@ in 2D.
    <kbd>Tab</kbd> steps to the face behind (the bottom under the top, say).
 3. Click the face of the part to move. It turns and moves into place at once.
 
+![Picking a face for a Mate: the wall panel under the pointer is outlined in blue, with an arrow out of its face; the panel lists the windmill's mates, each with a tick when it holds](/screenshots/3d-mates.webp)
+
 | Mate | What it does |
 |---|---|
 | **Mate** | The faces touch, facing each other: a panel's edge standing on the base. |
@@ -100,6 +104,10 @@ or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels pi
   other red and draws a red box around each overlap, so a finger that is too long for its slot or two
   panels in the same place show up before you cut. The panel lists the overlaps with their volume,
   and parts that float in the air or go below the floor.
+  ![Interference on the windmill: the base ring and the wall panels are red where the panels' tabs press into their slots, and the Check panel lists each overlap](/screenshots/3d-interference.webp)
+
+  Slots drawn a little narrower than the material, for a tight glued fit, show up here too: the
+  overlap is the fit, not a mistake.
 - **Labels** writes each part's number and name on it.
 - **Explode** moves the parts apart from the middle, to see how they go together; set the amount
   under **Show** in the panel.
@@ -114,6 +122,10 @@ or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels pi
 - **Opacity** in a part's panel makes it see-through (0.05 to 1): fade the parts already in place
   and leave the new one solid, step by step. See-through parts cast no shadow.
 - **Explode** glides the parts apart and back together; set how far under **Show** in the panel.
+
+![The windmill shaded, from the front with the sails' shadows on the walls, and from behind with the engraved name plate](/screenshots/3d-shaded.webp)
+
+![Pictures for an assembly guide: the body faded so the cap and sails stand out, and the windmill exploded](/screenshots/3d-instructions.webp)
 
 **Export PNG** (3D tab, **Inspect**, or right-click empty space ▸ **Save picture…**) saves the view
 as you see it, at twice its size and without the selection's colour.
