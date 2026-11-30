@@ -18,14 +18,11 @@ pub(super) fn svg(s: &State, px: f64) -> String {
     let mut out = format!("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{w}mm\" height=\"{h}mm\" viewBox=\"0 0 {w} {h}\">\n");
     writeln!(out, "<rect width=\"{w}\" height=\"{h}\" fill=\"{}\"/>", hex(p.sheet)).unwrap();
     let shadow = 2.0 * px;
-    for (c, hole) in &sc.pieces {
+    // Every piece cut free lies on what it was cut from, with a shadow: no holes.
+    for (c, depth) in &sc.pieces {
         let d = super::svg::path_data(c);
-        if *hole {
-            writeln!(out, "<path d=\"{d}\" fill=\"{}\"/>", hex(p.bed)).unwrap();
-        } else {
-            writeln!(out, "<path d=\"{d}\" fill=\"#000\" fill-opacity=\"0.35\" transform=\"translate({shadow} {shadow})\"/>").unwrap();
-            writeln!(out, "<path d=\"{d}\" fill=\"{}\"/>", hex(p.piece)).unwrap();
-        }
+        writeln!(out, "<path d=\"{d}\" fill=\"#000\" fill-opacity=\"0.35\" transform=\"translate({shadow} {shadow})\"/>").unwrap();
+        writeln!(out, "<path d=\"{d}\" fill=\"{}\"/>", hex(p.level(*depth))).unwrap();
     }
     for item in &sc.engraved {
         if let Shape::Image { image, x, y, w, h, rotation } = &item.shape {

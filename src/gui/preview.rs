@@ -1,5 +1,5 @@
 //! Preview mode: the canvas shows only what the laser makes (see `model::preview`), on the material's
-//! colour, with loose pieces shadowed and holes open. Nothing can be edited until it is turned off.
+//! colour, with loose pieces shadowed (pieces cut from pieces in turns of shade). Nothing can be edited until it is turned off.
 
 use super::App;
 use super::geometry_cache::tessellate;
@@ -13,8 +13,8 @@ type Mesh = (Vec<[f32; 2]>, Vec<u32>);
 #[derive(Default)]
 pub(super) struct Preview {
     key: Option<(u64, i32)>,
-    /// Fill of each cut-out outline, and whether it is a hole.
-    pieces: Vec<(Option<Mesh>, bool)>,
+    /// Fill of each cut-out outline, and how deep it lies (see `model::preview::Scene`).
+    pieces: Vec<(Option<Mesh>, usize)>,
     /// Each line with its op and the index of its item.
     lines: Vec<(Vec<Point>, Op, usize)>,
     /// Indices of the engraved items and images in the document.
@@ -35,7 +35,7 @@ impl Preview {
         }
         let tol = 2f64.powi(bucket);
         let sc = scene(state);
-        self.pieces = sc.pieces.iter().map(|(c, hole)| (tessellate(&[c.flatten(tol)]), *hole)).collect();
+        self.pieces = sc.pieces.iter().map(|(c, depth)| (tessellate(&[c.flatten(tol)]), *depth)).collect();
         let index = |id| state.items.iter().position(|i| i.id == id).unwrap_or_default();
         self.lines = sc.lines.iter().map(|(c, op, item)| (c.flatten(tol), *op, index(item.id))).collect();
         self.engraved = state.items.iter().enumerate().filter(|(_, i)| sc.engraved.iter().any(|e| e.id == i.id)).map(|(k, _)| k).collect();
@@ -80,14 +80,12 @@ impl App {
         painter.rect_filled(sheet, 0.0, rgb(p.sheet));
         let (origin, zoom) = (self.canvas_rect.min + self.view.offset, self.view.zoom);
         let to_screen = move |q: &crate::model::Point| origin + vec2(q[0] as f32, q[1] as f32) * zoom;
-        for (mesh, hole) in &preview.pieces {
+        // Every piece cut free lies on what it was cut from, with a shadow: no holes. Pieces cut
+        // from pieces take turns in shade, as xTool lifts them.
+        for (mesh, depth) in &preview.pieces {
             let Some(mesh) = mesh else { continue };
-            if *hole {
-                fill(painter, mesh, rgb(p.bed), origin, zoom);
-            } else {
-                fill(painter, mesh, Color32::from_black_alpha(90), origin + vec2(2.0, 2.0), zoom);
-                fill(painter, mesh, rgb(p.piece), origin, zoom);
-            }
+            fill(painter, mesh, Color32::from_black_alpha(90), origin + vec2(2.0, 2.0), zoom);
+            fill(painter, mesh, rgb(p.level(*depth)), origin, zoom);
         }
         for item in preview.engraved.iter().filter_map(|k| s.items.get(*k)) {
             if let Shape::Image { image, x, y, w, h, rotation } = &item.shape {

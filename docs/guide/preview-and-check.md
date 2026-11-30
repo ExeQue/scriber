@@ -16,7 +16,9 @@ material's colour:
   engrave layers at 40 % and 60 % look different. Without settings they use one burn colour. A
   material setting can fix how dark it looks with **Preview** (see
   [Machines and materials](./machines-and-materials)); a layer with its own numbers ignores it;
-- cut parts as separate, shadowed pieces with their holes;
+- cut parts as separate, shadowed pieces lying in the sheet. What a cut frees from inside a piece
+  (a hole's drop-out, or a part cut from a part) is a piece too, in a lighter shade; inside that the
+  two shades take turns, so every layer of pieces stands out and nothing shows as a black hole;
 - no-output shapes and guide lines hidden; open lines on an engrave layer drawn as scores.
 
 You cannot edit while the preview is on. Press <kbd>V</kbd> again to go back. The material's colour

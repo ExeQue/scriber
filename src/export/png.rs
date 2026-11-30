@@ -99,7 +99,7 @@ mod tests {
         let p = crate::model::preview::palette(&d.s, &crate::library::get());
         assert_eq!(img.get_pixel(190, 90).0, p.sheet, "bare material");
         assert_eq!(img.get_pixel(30, 30).0, p.piece, "the cut-out piece");
-        assert_eq!(img.get_pixel(50, 50).0, p.bed, "its hole");
+        assert_eq!(img.get_pixel(50, 50).0, p.inner, "what falls out of its hole: a piece too, the other shade");
         assert_eq!(img.get_pixel(130, 30).0, p.burn, "engraved area");
         assert_eq!(img.get_pixel(170, 30).0, p.sheet, "no-output items are not lasered");
     }

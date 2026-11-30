@@ -9,8 +9,9 @@ pub struct Palette {
     pub sheet: [u8; 3],
     /// A piece that is cut free, a shade lighter so it reads as loose.
     pub piece: [u8; 3],
-    /// What shows through a hole (the machine bed).
-    pub bed: [u8; 3],
+    /// A piece cut free inside a piece (what falls out of its hole), lighter again; inside that
+    /// the shades take turns.
+    pub inner: [u8; 3],
     pub burn: [u8; 3],
     pub cut: [u8; 3],
     pub score: [u8; 3],
@@ -31,9 +32,9 @@ pub fn sheet_palette(material: Option<&crate::library::Material>, chosen: bool) 
     if let Some(c) = material.and_then(|m| m.color) {
         colour_palette(c)
     } else if chosen {
-        Palette { sheet: [214, 178, 128], piece: [224, 190, 142], bed: [40, 40, 44], burn: [74, 44, 22], cut: [40, 24, 12], score: [96, 60, 30] }
+        Palette { sheet: [214, 178, 128], piece: [224, 190, 142], inner: [234, 206, 164], burn: [74, 44, 22], cut: [40, 24, 12], score: [96, 60, 30] }
     } else {
-        Palette { sheet: [222, 222, 218], piece: [234, 234, 230], bed: [40, 40, 44], burn: [62, 62, 62], cut: [30, 30, 30], score: [90, 90, 90] }
+        Palette { sheet: [222, 222, 218], piece: [234, 234, 230], inner: [244, 244, 241], burn: [62, 62, 62], cut: [30, 30, 30], score: [90, 90, 90] }
     }
 }
 
@@ -43,7 +44,15 @@ pub fn colour_palette(c: [u8; 3]) -> Palette {
     // Laser marks darken a light sheet; on a dark one (black acrylic, slate) they show lighter.
     let dark = (0.299 * c[0] as f32 + 0.587 * c[1] as f32 + 0.114 * c[2] as f32) < 60.0;
     let mark = |t: f32| if dark { mix(255.0, t) } else { mix(0.0, t) };
-    Palette { sheet: c, piece: mix(255.0, 0.15), bed: [40, 40, 44], burn: mark(0.65), cut: mark(0.8), score: mark(0.5) }
+    Palette { sheet: c, piece: mix(255.0, 0.15), inner: mix(255.0, 0.3), burn: mark(0.65), cut: mark(0.8), score: mark(0.5) }
+}
+
+impl Palette {
+    /// The colour of a piece cut free `depth` cut outlines deep: inside the sheet's pieces (0) the
+    /// shades take turns, so a piece and what falls out of it differ.
+    pub fn level(&self, depth: usize) -> [u8; 3] {
+        if depth % 2 == 0 { self.piece } else { self.inner }
+    }
 }
 
 /// Energy that gives the full burn colour: 80 % power at 100 mm/s, one pass, 100 lines/cm.
@@ -68,8 +77,9 @@ pub fn mark(s: &State, lib: &Library, p: &Palette, item: &Item, fallback: [u8; 3
 }
 
 pub struct Scene<'a> {
-    /// Closed cut outlines, biggest first: a piece cut free, or a hole when it lies inside a piece.
-    pub pieces: Vec<(Contour, bool)>,
+    /// Closed cut outlines, biggest first, with how many others they lie in: each cuts a piece free
+    /// (0: from the sheet, 1: from such a piece, as a hole in it falls out, and so on).
+    pub pieces: Vec<(Contour, usize)>,
     /// Engraved areas (paths and text) and images, in document order.
     pub engraved: Vec<&'a Item>,
     /// Laser lines with the op that makes them (cut or score) and their item, drawn over everything.
@@ -90,7 +100,7 @@ pub fn scene(s: &State) -> Scene<'_> {
                 }
                 for c in item.shape.laser_contours().iter() {
                     if op == Op::Cut && c.closed {
-                        scene.pieces.push((c.clone(), false));
+                        scene.pieces.push((c.clone(), 0));
                     }
                     scene.lines.push((c.clone(), op, item));
                 }
@@ -98,16 +108,16 @@ pub fn scene(s: &State) -> Scene<'_> {
             _ => {}
         }
     }
-    // Even-odd over all cut outlines: inside an odd number of bigger ones is a hole.
+    // How deep each cut outline lies: inside how many bigger ones.
     scene.pieces.sort_by(|a, b| b.0.area().total_cmp(&a.0.area()));
-    let holes: Vec<bool> = (0..scene.pieces.len())
+    let depths: Vec<usize> = (0..scene.pieces.len())
         .map(|i| {
             let c = &scene.pieces[i].0;
             let p = c.vertices.first().map(|v| [v.x, v.y]).unwrap_or_default();
-            scene.pieces[..i].iter().filter(|(o, _)| o.contains(p)).count() % 2 == 1
+            scene.pieces[..i].iter().filter(|(o, _)| o.contains(p)).count()
         })
         .collect();
-    scene.pieces.iter_mut().zip(holes).for_each(|(p, h)| p.1 = h);
+    scene.pieces.iter_mut().zip(depths).for_each(|(p, d)| p.1 = d);
     scene
 }
 
@@ -177,8 +187,8 @@ mod tests {
         d.s.layer_mut(hidden).unwrap().visible = false;
         d.add_to(hidden, "hidden", Shape::path(Contour::circle(80.0, 80.0, 5.0)));
         let s = scene(&d.s);
-        let holes: Vec<bool> = s.pieces.iter().map(|p| p.1).collect();
-        assert_eq!(holes, [false, true, false], "plate, its hole, a piece inside the hole");
+        let depths: Vec<usize> = s.pieces.iter().map(|p| p.1).collect();
+        assert_eq!(depths, [0, 1, 2], "plate, what falls out of its hole, a piece inside that");
         assert_eq!(s.engraved.iter().map(|i| i.name.as_str()).collect::<Vec<_>>(), ["face"]);
         let ops: Vec<Op> = s.lines.iter().map(|l| l.1).collect();
         assert_eq!(ops, [Op::Cut, Op::Cut, Op::Cut, Op::Score], "the open engrave line is scored");
