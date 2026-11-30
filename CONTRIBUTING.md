@@ -39,6 +39,8 @@ the MCP tools without a window, run `target/debug/scriber mcp --headless` with
 - Keep them small and focused: one change per pull request.
 - Add tests for new behaviour and for bugs you fix.
 - Update the docs in `docs/` when behaviour changes.
+- Add user-visible changes to `[Unreleased]` in `CHANGELOG.md` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/):
+  Added, Changed, Fixed, …); a release turns it into the version's section.
 - When you add or change an MCP tool, update `skills/scriber/SKILL.md` and `docs/agents/`, and
   regenerate the tool reference with `cargo build && npm run docs:mcp`.
 - Never commit secrets, tokens, personal files or files with personal data (for example your own

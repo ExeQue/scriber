@@ -82,6 +82,7 @@ The `Makefile` wraps these (`make help` lists the targets): `make build`, `make 
 - When you add or change an MCP tool, update `skills/scriber/SKILL.md` and the docs in
   `docs/agents/`, and regenerate the tool reference: `cargo build && npm run docs:mcp`.
 - When behaviour changes, update the matching page in `docs/`.
+- Add user-visible changes to `[Unreleased]` in `CHANGELOG.md` (Keep a Changelog).
 - Commits follow Conventional Commits, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - `SPEC.md` is a local, gitignored planning file. Never commit it or copy from it into the repo.
 - Never commit secrets, tokens or personal files.
