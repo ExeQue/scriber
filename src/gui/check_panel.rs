@@ -5,7 +5,7 @@
 use super::App;
 use crate::library::{self, Library};
 use crate::model::Document;
-use crate::model::preflight::{self, Severity, Warning};
+use crate::model::preflight::{self, JobTime, Severity, Warning};
 use eframe::egui::{self, Color32, RichText};
 
 #[derive(Default)]
@@ -14,6 +14,7 @@ pub(super) struct Check {
     /// The document revision and library the warnings were made for.
     key: Option<(u64, Library)>,
     warnings: Vec<Warning>,
+    time: JobTime,
 }
 
 impl Check {
@@ -29,7 +30,18 @@ impl Check {
             return;
         }
         self.warnings = preflight::check(&d.s, &lib);
+        self.time = preflight::job_time(&d.s, &lib);
         self.key = Some((d.rev, lib.clone()));
+    }
+}
+
+/// Seconds as "1 h 05 min", "12 min 30 s" or "45 s".
+fn duration(secs: f64) -> String {
+    let s = secs.round() as u64;
+    match (s / 3600, s / 60 % 60, s % 60) {
+        (0, 0, s) => format!("{s} s"),
+        (0, m, s) => format!("{m} min {s:02} s"),
+        (h, m, _) => format!("{h} h {m:02} min"),
     }
 }
 
@@ -70,6 +82,16 @@ impl App {
             .pivot(egui::Align2::RIGHT_TOP)
             .default_pos(self.canvas_rect.right_top() + egui::vec2(-12.0, 12.0))
             .show(ctx, |ui| {
+                let t = &self.check.time;
+                if t.total > 0.0 {
+                    let parts: Vec<String> = [("cut", t.cut), ("score", t.score), ("engrave", t.engrave)].into_iter().filter(|(_, v)| *v > 0.0).map(|(n, v)| format!("{n} {}", duration(v))).collect();
+                    ui.label(format!("Laser time about {} ({})", duration(t.total), parts.join(", ")))
+                        .on_hover_text("The time the beam is on, from the lengths, engraved areas, speeds, passes and lines per cm. Moves between shapes, acceleration and overscan are not counted, so the job takes longer.");
+                    if !t.unknown.is_empty() {
+                        ui.label(format!("Not counted: {} without a laser setting.", if t.unknown.len() == 1 { "1 shape".to_string() } else { format!("{} shapes", t.unknown.len()) }));
+                    }
+                    ui.separator();
+                }
                 if self.check.warnings.is_empty() {
                     ui.label("Nothing found. The drawing looks ready for the laser.");
                 }

@@ -38,5 +38,11 @@ and zoom to them. The list is a window, so you can keep editing while it is open
 | No setting for an operation | The material has no power/speed for that layer's operation on this machine and laser |
 | Image mode the machine lacks | A layer's [image mode](./layers#laser-settings-per-layer) is not one of the machine's (after switching machines); its images get the machine's default |
 
-"Nothing found" means the drawing looks ready. Scriber does not plan the job or estimate its time;
-your laser software does that.
+"Nothing found" means the drawing looks ready.
+
+At the top, the window gives an estimate of the **laser time**, in all and per operation (cut,
+score, engrave). It is the time the beam is on: the length of the cut and scored lines, and the
+engraved area divided by the line interval, at each layer's speed and passes. Moves between shapes,
+slowing down at corners and line ends, and overscan are not counted, so the real job takes longer.
+Shapes on a layer without a setting are not counted, and the window says how many there are. Scriber
+does not plan the job; your laser software does that.

@@ -226,6 +226,60 @@ fn image_modes(s: &State, lib: &Library, items: &[&Item]) -> Vec<Warning> {
         .collect()
 }
 
+/// How long the beam is on, in seconds, per operation and in all.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, JsonSchema)]
+pub struct JobTime {
+    pub cut: f64,
+    pub score: f64,
+    pub engrave: f64,
+    pub total: f64,
+    /// Items left out because their layer has no setting for their operation.
+    pub unknown: Vec<u64>,
+}
+
+/// Line interval (mm) when an engrave setting gives none: 100 lines/cm.
+const DEFAULT_LINE_INTERVAL: f64 = 0.1;
+
+/// An estimate of the laser time from the settings alone: cut and scored lines take their length at
+/// the set speed, engraved areas their area / line interval at the set speed, times the passes.
+/// Moves between shapes, turning at line ends, acceleration and overscan are not counted, so the
+/// real job takes longer.
+pub fn job_time(s: &State, lib: &Library) -> JobTime {
+    let mut t = JobTime::default();
+    for i in s.shown().filter(|i| s.op(i) != Op::NoOutput && !matches!(i.shape, Shape::Guide(_) | Shape::Dimension { .. })) {
+        let op = operation(s, i);
+        let Some(set) = s.layer(i.layer).and_then(|l| l.setting(s, lib, op)).filter(|x| x.speed > 0.0) else {
+            t.unknown.push(i.id);
+            continue;
+        };
+        let per_pass = match (op, &i.shape) {
+            (Operation::Engrave, Shape::Image { w, h, .. }) => w * h / set.line_interval.filter(|l| *l > 0.0).unwrap_or(DEFAULT_LINE_INTERVAL),
+            (Operation::Engrave, shape) => area(shape) / set.line_interval.filter(|l| *l > 0.0).unwrap_or(DEFAULT_LINE_INTERVAL),
+            (_, shape) => shape.laser_contours().iter().map(|c| c.length()).sum(),
+        } / set.speed;
+        let secs = per_pass * set.passes as f64;
+        match op {
+            Operation::Cut => t.cut += secs,
+            Operation::Score => t.score += secs,
+            Operation::Engrave => t.engrave += secs,
+        }
+    }
+    t.total = t.cut + t.score + t.engrave;
+    t
+}
+
+/// The area a shape's closed contours enclose, holes left out (even-odd, as engraved).
+fn area(shape: &Shape) -> f64 {
+    let loops: Vec<Vec<Point>> = shape.laser_contours().iter().filter(|c| c.closed).map(|c| c.flatten(0.05)).collect();
+    let Some((v, idx)) = super::geom::tessellate(&loops) else { return 0.0 };
+    idx.chunks(3)
+        .map(|k| {
+            let [a, b, c] = [0, 1, 2].map(|j| v[k[j] as usize].map(f64::from));
+            ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs() / 2.0
+        })
+        .sum()
+}
+
 /// The library operation an item needs; images are engraved.
 pub fn operation(s: &State, i: &Item) -> Operation {
     match (s.effective_op(i), &i.shape) {
@@ -247,6 +301,36 @@ mod tests {
 
     fn lib() -> Library {
         store::merged(store::LibraryFile::default())
+    }
+
+    #[test]
+    fn job_time_counts_beam_time_per_operation() {
+        use crate::model::layer::Overrides;
+        let mut d = Document::new(200.0, 200.0);
+        let set = |d: &mut Document, item: u64, speed: f64, passes: u32| {
+            let layer = d.item(item).unwrap().layer;
+            d.s.layer_mut(layer).unwrap().settings = Overrides { power: Some(50.0), speed: Some(speed), passes: Some(passes) };
+            layer
+        };
+        // 300 mm of cut line at 10 mm/s, twice: 60 s.
+        let cut = d.add("plate", Op::Cut, Shape::path(Contour::rect(0.0, 0.0, 100.0, 50.0, 0.0)));
+        set(&mut d, cut, 10.0, 2);
+        // 30 mm scored at 30 mm/s: 1 s.
+        let score = d.add("fold", Op::Score, Shape::path(Contour::line([0.0, 60.0], [30.0, 60.0])));
+        set(&mut d, score, 30.0, 1);
+        // A 10 mm square with a 5 mm hole: 75 mm², 0.1 mm apart = 750 mm at 100 mm/s: 7.5 s.
+        let face = d.add("face", Op::Engrave, Shape::Path { contours: vec![Contour::rect(0.0, 0.0, 10.0, 10.0, 0.0), Contour::rect(2.5, 2.5, 5.0, 5.0, 0.0)] });
+        let engrave = set(&mut d, face, 100.0, 1);
+        d.s.layer_mut(engrave).unwrap().line_interval = Some(0.1);
+        // A layer with no setting is left out and named.
+        let bare = d.add_layer("No setting", Op::Cut);
+        let loose = d.add_to(bare, "loose", Shape::path(Contour::circle(150.0, 150.0, 5.0)));
+        let t = job_time(&d.s, &Library::default());
+        assert!((t.cut - 60.0).abs() < 1e-6, "{t:?}");
+        assert!((t.score - 1.0).abs() < 1e-6, "{t:?}");
+        assert!((t.engrave - 7.5).abs() < 1e-3, "{t:?}");
+        assert!((t.total - 68.5).abs() < 1e-3);
+        assert_eq!(t.unknown, [loose]);
     }
 
     #[test]

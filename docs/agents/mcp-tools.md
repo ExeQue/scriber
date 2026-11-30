@@ -741,7 +741,7 @@ Open a .scrbr project in a new tab, or return the tab that already has it (alrea
 
 ## preflight_check
 
-Pre-flight check before lasering: open shapes set to cut, lines on top of each other, shapes outside the material or the machine's work area, details smaller than the beam, text too small to read, and operations without settings for the chosen machine and material. Each warning has a severity (error/warning), a plain text and the item ids involved.
+Pre-flight check before lasering: open shapes set to cut, lines on top of each other, shapes outside the material or the machine's work area, details smaller than the beam, text too small to read, and operations without settings for the chosen machine and material. Each warning has a severity (error/warning), a plain text and the item ids involved. time estimates the laser time in seconds per operation (cut, score, engrave) and in total: the time the beam is on, from line lengths and engraved areas (area / line interval) at the layer's speed and passes. Moves between shapes, acceleration and overscan are not counted, so the real job takes longer; unknown lists items without a setting, left out.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|

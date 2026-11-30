@@ -145,10 +145,12 @@ impl Server {
         ok(json!(list))
     }
 
-    #[tool(description = "Pre-flight check before lasering: open shapes set to cut, lines on top of each other, shapes outside the material or the machine's work area, details smaller than the beam, text too small to read, and operations without settings for the chosen machine and material. Each warning has a severity (error/warning), a plain text and the item ids involved.")]
+    #[tool(description = "Pre-flight check before lasering: open shapes set to cut, lines on top of each other, shapes outside the material or the machine's work area, details smaller than the beam, text too small to read, and operations without settings for the chosen machine and material. Each warning has a severity (error/warning), a plain text and the item ids involved. time estimates the laser time in seconds per operation (cut, score, engrave) and in total: the time the beam is on, from line lengths and engraved areas (area / line interval) at the layer's speed and passes. Moves between shapes, acceleration and overscan are not counted, so the real job takes longer; unknown lists items without a setting, left out.")]
     fn preflight_check(&self) -> ToolResult {
-        let warnings = crate::model::preflight::check(&self.doc.lock().s, &library::get());
-        ok(json!({"count": warnings.len(), "warnings": warnings}))
+        let lib = library::get();
+        let s = &self.doc.lock().s;
+        let warnings = crate::model::preflight::check(s, &lib);
+        ok(json!({"count": warnings.len(), "warnings": warnings, "time": crate::model::preflight::job_time(s, &lib)}))
     }
 
     #[tool(description = "The document's machine, laser module and material, the material library's settings per operation (null where the library has none), and per layer the setting the laser uses: the preset for the layer's op with the layer's own power/speed/passes on top (null when neither gives them).")]

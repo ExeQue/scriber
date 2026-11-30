@@ -118,7 +118,9 @@ To follow a review:
    laser. A whole sheet in one call: `update_item` with `ids`, or `tabs` on `import_svg` (every cut
    path it brings in). They go into the `.xs` export; SVG and DXF draw the full line.
 4. Run `preflight_check` and fix what it reports (open shapes set to cut, double lines, shapes
-   outside the material, details smaller than the beam, ops without settings).
+   outside the material, details smaller than the beam, ops without settings). Its `time` is the
+   beam-on time in seconds per operation and in total (lengths and engraved area / line interval at
+   each layer's speed and passes; travel and overscan not counted, so the job takes longer).
 5. Look at `export_png` with `preview: true`: it shows what the laser makes (burned areas, cut-out
    pieces with their holes; engraved areas and scores are darker the more energy their settings
    give: power × passes / speed, × lines per cm for engrave, or the setting's `preview_opacity`). Show it to the person before they laser.
