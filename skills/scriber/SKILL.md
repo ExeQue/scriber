@@ -188,6 +188,8 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   mates that do not hold. `measure_faces` gives the angle and distance between two faces.
   `export_3d_png` with `labels: true` (ids and names on parts), `clashes: true` (interference in
   red), `explode: 0.5`, `section: {axis: "x", at: 50}` (cut open to see inside, e.g. a tab in its slot).
+- **Bought parts** (a dowel, a rod): draw the cross-section on a no_output layer (a Ø8 circle) and
+  `add_part` it with `thickness` = its length; it is never lasered but shows in 3D and takes mates.
 - `export_stl` writes the assembly (or `parts`) as binary STL in mm.
 - Parts and mates are part of the shared undo, like items. Ask before deleting parts the person made.
 

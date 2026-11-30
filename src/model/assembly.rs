@@ -197,6 +197,11 @@ fn split<'a>(s: &'a State, part: &Part) -> Split<'a> {
             .filter(solid)
             .collect();
     }
+    if cut.is_empty() {
+        // Shapes that are never lasered still make a part: bought parts such as a dowel (a circle
+        // on the No output layer, as thick as the dowel is long).
+        cut = items.iter().copied().filter(solid).collect();
+    }
     let rest = items
         .iter()
         .copied()
