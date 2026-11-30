@@ -47,7 +47,7 @@ pub(super) fn pill(ui: &mut egui::Ui, op: Operation, on: bool) -> egui::Response
         Operation::Engrave => (Color32::from_rgb(45, 45, 45), Color32::WHITE),
     };
     let text = &op.label()[..1];
-    let font = egui::FontId::proportional(10.5);
+    let font = egui::FontId::proportional(11.0);
     let painter = ui.painter();
     if on {
         painter.rect_filled(rect, 4, fill);

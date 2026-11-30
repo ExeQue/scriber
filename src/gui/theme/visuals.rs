@@ -2,7 +2,7 @@
 
 use super::Theme;
 use super::palette::{mix, readable};
-use eframe::egui::{self, Color32, Visuals};
+use eframe::egui::{self, Color32, CornerRadius, FontId, Margin, Style, Visuals, vec2};
 
 pub fn visuals(t: &Theme) -> Visuals {
     let mut v = if t.dark { Visuals::dark() } else { Visuals::light() };
@@ -29,13 +29,35 @@ pub fn visuals(t: &Theme) -> Visuals {
     }
     w.noninteractive.bg_fill = t.panel;
     w.noninteractive.bg_stroke.color = t.border;
-    w.hovered.bg_stroke.color = mix(t.border, t.accent, 0.5);
+    w.hovered.bg_stroke.color = t.border;
+    // The accent only where focus is: the pressed or focused widget and the text cursor.
     w.active.bg_stroke.color = t.accent;
+    // Radii on a scale of three: controls 4, menus and popups 6, windows 8.
+    for wv in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+        wv.corner_radius = CornerRadius::same(4);
+    }
+    v.menu_corner_radius = CornerRadius::same(6);
+    v.window_corner_radius = CornerRadius::same(8);
     v
+}
+
+/// One type scale and spacing on a 4 px grid, the same for light and dark.
+fn style(s: &mut Style) {
+    use egui::{FontFamily::*, TextStyle};
+    for (style, size, family) in [(TextStyle::Small, 11.0, Proportional), (TextStyle::Body, 13.0, Proportional), (TextStyle::Button, 13.0, Proportional), (TextStyle::Monospace, 12.0, Monospace), (TextStyle::Heading, 15.0, Proportional)] {
+        s.text_styles.insert(style, FontId::new(size, family));
+    }
+    let sp = &mut s.spacing;
+    sp.item_spacing = vec2(8.0, 4.0);
+    sp.button_padding = vec2(8.0, 4.0);
+    sp.menu_margin = Margin::same(4);
+    sp.window_margin = Margin::same(8);
+    sp.interact_size.y = 24.0;
 }
 
 pub fn apply(ctx: &egui::Context, t: &Theme) {
     let theme = if t.dark { egui::Theme::Dark } else { egui::Theme::Light };
     ctx.set_theme(theme);
     ctx.set_visuals_of(theme, visuals(t));
+    ctx.all_styles_mut(style);
 }

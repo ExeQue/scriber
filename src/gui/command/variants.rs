@@ -34,7 +34,7 @@ impl App {
                 (false, true) => (v.widgets.hovered.bg_fill, v.strong_text_color()),
                 _ => (egui::Color32::TRANSPARENT, v.text_color()),
             };
-            ui.painter().rect_filled(rect, 3.0, bg);
+            ui.painter().rect_filled(rect, 4.0, bg);
             let icon = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 3.0), egui::vec2(18.0, 18.0));
             crate::gui::variant_icons::paint_variant(ui.painter(), icon, fg, cmd, n);
             ui.painter().text(egui::pos2(icon.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, *name, egui::TextStyle::Button.resolve(ui.style()), fg);

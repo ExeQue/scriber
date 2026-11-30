@@ -13,7 +13,7 @@ impl App {
         egui::Area::new(egui::Id::unique("command-card")).fixed_pos(at).order(egui::Order::Foreground).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).inner_margin(12.0).show(ui, |ui| {
                 ui.set_max_width(300.0);
-                ui.label(RichText::new(title(cmd)).strong().size(16.0));
+                ui.label(RichText::new(title(cmd)).heading().strong());
                 ui.label(RichText::new(self.prompt()).weak());
                 ui.add_space(6.0);
                 self.card_fields(ui, cmd, step);

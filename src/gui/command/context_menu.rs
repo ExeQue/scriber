@@ -227,7 +227,7 @@ fn icon_item(ui: &mut egui::Ui, kind: Kind, label: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::click());
     let visuals = ui.style().interact(&response);
     if response.hovered() {
-        ui.painter().rect_filled(rect, 3.0, visuals.weak_bg_fill);
+        ui.painter().rect_filled(rect, 4.0, visuals.weak_bg_fill);
     }
     let icon = egui::Rect::from_min_size(rect.min + egui::vec2(4.0, 3.0), egui::vec2(16.0, 16.0));
     crate::gui::glyphs::paint(ui.painter(), icon, visuals.text_color(), kind);

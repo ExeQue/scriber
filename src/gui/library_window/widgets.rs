@@ -84,7 +84,7 @@ pub(in crate::gui) fn list_row(ui: &mut egui::Ui, selected: bool, text: &str) ->
 
 /// A titled block with a line of plain help under the title.
 pub(in crate::gui) fn section(ui: &mut egui::Ui, title: &str, help: &str, add_contents: impl FnOnce(&mut egui::Ui)) {
-    ui.label(RichText::new(title).size(16.0).strong());
+    ui.label(RichText::new(title).heading().strong());
     ui.label(RichText::new(help).weak());
     ui.add_space(6.0);
     add_contents(ui);
