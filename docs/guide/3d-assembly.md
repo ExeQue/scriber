@@ -56,7 +56,7 @@ back to the drawing. The drawing and the assembly are saved together in the `.sc
 |---|---|
 | Turn the view | Drag |
 | Pan | Right-drag or middle-drag |
-| Zoom | Mouse wheel |
+| Zoom | Mouse wheel, or <kbd>Ctrl</kbd>+<kbd>+</kbd> and <kbd>Ctrl</kbd>+<kbd>−</kbd> |
 | Show every part | **Fit** or <kbd>Z</kbd> (or double-click the middle button) |
 | Look from a side | **Look from**: Iso, Front, Top, Right, Left, Back |
 | No perspective | **Parallel**: edges that are parallel stay parallel, good for checking fits |

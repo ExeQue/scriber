@@ -263,6 +263,8 @@ pub fn run(file: Option<PathBuf>) -> anyhow::Result<()> {
         Box::new(move |cc| {
             let ctx = cc.egui_ctx.clone();
             lucide::install(&ctx);
+            // Ctrl +/−/0 zoom the drawing or the 3D view (zoom_keys), not the whole window.
+            ctx.options_mut(|o| o.zoom_with_keyboard = false);
             theme::watch(ctx.clone());
             let mcp = mcp::listen(ws.clone(), Arc::new(move || ctx.request_repaint())).map_err(|e| e.to_string());
             let mut app = App::new(ws, mcp);
@@ -758,6 +760,7 @@ impl eframe::App for App {
         egui::Panel::top("ribbon").show(ui, |ui| self.ribbon(ui, editing));
         self.aid_keys(&ctx);
         self.dyn_keys(&ctx);
+        self.zoom_keys(&ctx);
         if self.three_d.is_none() {
             self.shortcut_keys(&ctx, editing);
         }
@@ -823,6 +826,37 @@ impl eframe::App for App {
 
 /// Converting between screen pixels and material millimetres.
 impl App {
+    /// Ctrl +/− zoom in and out on the middle of the view, Ctrl+0 shows everything.
+    fn zoom_keys(&mut self, ctx: &egui::Context) {
+        if ctx.text_edit_focused() {
+            return;
+        }
+        let consume = |k: Key| ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, k));
+        let factor = if consume(Key::Plus) || consume(Key::Equals) {
+            1.25
+        } else if consume(Key::Minus) {
+            0.8
+        } else if consume(Key::Num0) {
+            match &mut self.three_d {
+                Some(v) => v.fit(),
+                None => self.view.zoom_extents(),
+            }
+            return;
+        } else {
+            return;
+        };
+        if let Some(v) = &mut self.three_d {
+            v.zoom_by(factor);
+            return;
+        }
+        let centre = self.canvas_rect.center();
+        self.view.remember();
+        let before = self.s2w(centre);
+        self.view.zoom = (self.view.zoom * factor as f32).clamp(0.05, 400.0);
+        self.view.offset += centre - self.w2s(before);
+        self.view.auto_fit = false;
+    }
+
     fn w2s(&self, p: Point) -> Pos2 {
         self.canvas_rect.min + self.view.offset + egui::vec2(p[0] as f32, p[1] as f32) * self.view.zoom
     }

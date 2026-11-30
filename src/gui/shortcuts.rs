@@ -50,6 +50,7 @@ const OTHER: &[(&str, &str)] = &[
     ("Esc", "Cancel the command (back to Select), or clear the selection"),
     ("Enter / Space", "Finish, or repeat the last command"),
     ("Space + drag", "Pan the view"),
+    ("Ctrl++ / Ctrl+− / Ctrl+0", "Zoom in / out / show everything (also in 3D)"),
     ("Shift+Space", "Cycle through overlapping shapes"),
     ("Arrow keys", "Nudge the selection 1 mm (with Shift 10 mm)"),
     ("Backspace", "Delete the selection"),

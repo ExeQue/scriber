@@ -217,6 +217,12 @@ impl View3d {
         self.auto_fit = true;
     }
 
+    /// Zoom in (`factor` > 1) or out on the middle of the view.
+    pub fn zoom_by(&mut self, factor: f64) {
+        self.cam.distance = (self.cam.distance / factor).clamp(5.0, 100_000.0);
+        self.auto_fit = false;
+    }
+
     pub fn ortho(&self) -> bool {
         self.cam.ortho
     }
@@ -527,8 +533,7 @@ impl App {
             let (scroll, pinch) = ui.input(|i| (i.smooth_scroll_delta, i.zoom_delta()));
             let factor = pinch as f64 * (scroll.y as f64 * 0.0025).exp();
             if (factor - 1.0).abs() > 1e-4 {
-                v.cam.distance = (v.cam.distance / factor).clamp(5.0, 100_000.0);
-                v.auto_fit = false;
+                v.zoom_by(factor);
             }
         }
         if response.double_clicked_by(PointerButton::Middle) {
