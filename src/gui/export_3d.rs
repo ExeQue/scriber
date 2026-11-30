@@ -1,11 +1,20 @@
-//! 3D tab > Export GIF: a turntable of the 3D view as an animated GIF. The view as it is (shaded,
-//! see-through parts, explode, section) turns once round; the GIF is made in the background.
+//! 3D tab > Export PNG and Export GIF: a picture of the 3D view, or a turntable of it as an
+//! animated GIF, at a chosen size. While a window is open the view shows the frame the export takes
+//! (the rest dimmed), so what is in the frame is what is saved. The GIF is made in the background.
 
 use super::App;
 use crate::export::render3d::{Spin, suggested_fps};
 use eframe::egui;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+/// The Export PNG window.
+#[derive(Default)]
+pub(super) struct PngExport {
+    pub open: bool,
+    /// Pixels; the view's own size (twice over) until set.
+    size: Option<[usize; 2]>,
+}
 
 pub(super) struct GifExport {
     pub open: bool,
@@ -55,7 +64,73 @@ impl GifExport {
 }
 
 impl App {
-    pub(super) fn gif_window(&mut self, ctx: &egui::Context) {
+    /// The Export PNG and GIF windows, and the frame of the open one in the 3D view.
+    pub(super) fn export_3d_windows(&mut self, ctx: &egui::Context) {
+        self.gif_window(ctx);
+        self.png_window(ctx);
+        let frame = if self.gif.open {
+            Some(self.gif.size)
+        } else if self.png.open {
+            self.png.size
+        } else {
+            None
+        };
+        if let Some(v) = &mut self.three_d {
+            v.export_frame = frame;
+        }
+    }
+
+    fn png_window(&mut self, ctx: &egui::Context) {
+        if !self.png.open {
+            return;
+        }
+        let view_size = self.three_d.as_ref().map(|v| v.picture_size());
+        let size = self.png.size.get_or_insert(view_size.unwrap_or([1600, 1200]));
+        let (mut open, mut export, mut fit) = (true, false, false);
+        egui::Window::new("Export PNG")
+            .id(self.popouts.id("png"))
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Size");
+                    ui.add(egui::DragValue::new(&mut size[0]).range(16..=4096).suffix(" px"));
+                    ui.label("×");
+                    ui.add(egui::DragValue::new(&mut size[1]).range(16..=4096).suffix(" px"));
+                    if let Some(s) = view_size
+                        && ui.small_button("As the view").on_hover_text("The 3D view's size, twice over: as sharp as the screen").clicked()
+                    {
+                        *size = s.map(|v| v.clamp(16, 4096));
+                    }
+                });
+                ui.label(egui::RichText::new("The frame in the view is what is saved.").weak().small());
+                ui.horizontal(|ui| {
+                    fit = ui.button("Fit").on_hover_text("Zoom and centre the view so the frame holds every part").clicked();
+                    export = ui.add_enabled(view_size.is_some(), egui::Button::new("Export…")).clicked();
+                });
+            });
+        self.png.open = open;
+        let size = *size;
+        if fit && let Some(v) = &mut self.three_d {
+            v.fit_export(size, 0.0, 0.0);
+        }
+        if export {
+            self.dialog.save(ctx, super::Want::Export3dPng, self.export_dialog("PNG", "png", "-assembly"));
+        }
+    }
+
+    /// Save what the PNG window's frame shows.
+    pub(super) fn export_3d_png_to(&mut self, path: &Path) {
+        let Some(v) = &self.three_d else { return };
+        let size = self.png.size.unwrap_or_else(|| v.picture_size());
+        self.message = match v.picture(size).and_then(|b| Ok(std::fs::write(path, b)?)) {
+            Ok(()) => format!("Exported {}", path.display()),
+            Err(e) => format!("Export failed: {e}"),
+        };
+    }
+
+    fn gif_window(&mut self, ctx: &egui::Context) {
         if let Some(rx) = &self.gif.running {
             match rx.try_recv() {
                 Ok(msg) => {
@@ -69,8 +144,7 @@ impl App {
         if !self.gif.open {
             return;
         }
-        let mut open = true;
-        let mut export = false;
+        let (mut open, mut export, mut fit) = (true, false, false);
         let view_size = self.three_d.as_ref().map(|v| v.picture_size());
         let g = &mut self.gif;
         egui::Window::new("Export GIF")
@@ -131,7 +205,9 @@ impl App {
                         ui.label(format!("{} frames, {:.1} s{rate}", spin.frames, spin.frames as f64 * cs as f64 / 100.0));
                     }
                 }
+                ui.label(egui::RichText::new("The frame in the view is the first frame.").weak().small());
                 ui.horizontal(|ui| {
+                    fit = ui.button("Fit").on_hover_text("Zoom and centre the view so the frame holds every part all the way round (and exploded, when it explodes)").clicked();
                     let ready = spin.error(g.size).is_none() && g.running.is_none() && view_size.is_some();
                     export = ui.add_enabled(ready, egui::Button::new("Export…")).clicked();
                     if g.running.is_some() {
@@ -141,6 +217,10 @@ impl App {
                 });
             });
         self.gif.open = open;
+        if fit && let Some(v) = &mut self.three_d {
+            let spin = self.gif.spin();
+            v.fit_export(self.gif.size, spin.degrees, spin.explode_cycle);
+        }
         if export {
             self.dialog.save(ctx, super::Want::Export3dGif, self.export_dialog("GIF", "gif", "-assembly"));
         }

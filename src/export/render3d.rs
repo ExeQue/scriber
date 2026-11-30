@@ -544,10 +544,26 @@ pub fn render(
     selected: &[u64],
     look: &Look,
 ) -> Frame {
+    render_window(scene, cam, [w, h], [0, 0, w, h], ss, selected, look)
+}
+
+/// Draw the part `[x, y, w, h]` of what `cam` shows in a `full` picture (pixels): a cut-out at
+/// that picture's scale, without drawing the rest.
+pub fn render_window(
+    scene: &Scene,
+    cam: &Camera,
+    full: [usize; 2],
+    [x, y, w, h]: [usize; 4],
+    ss: usize,
+    selected: &[u64],
+    look: &Look,
+) -> Frame {
     let ss = ss.max(1);
     let (bw, bh) = (w * ss, h * ss);
     let mut r = Raster::new(bw, bh, look.background);
-    let pr = Projector::new(cam, bw as f64, bh as f64);
+    let mut pr = Projector::new(cam, (full[0] * ss) as f64, (full[1] * ss) as f64);
+    pr.cx -= (x * ss) as f64;
+    pr.cy -= (y * ss) as f64;
     let (_, _, fwd) = cam.basis();
     // A key light from above and to the left, plus a little light from the eye.
     let (cr, cu, _) = cam.basis();
@@ -1128,6 +1144,20 @@ pub fn suggested_fps(seconds: f64, [w, h]: [usize; 2]) -> f64 {
         .unwrap_or(1.0)
 }
 
+/// Where an export of `size` pixels lies in a view of `view` (any unit): the largest rectangle of
+/// its shape, centred ([x, y, w, h] in the view's unit), and the window of a picture the view's
+/// shape to draw so that rectangle comes out at `size` (see `render_window`).
+pub fn export_frame(view: [f64; 2], size: [usize; 2]) -> ([f64; 4], [usize; 2], [usize; 4]) {
+    let [vw, vh] = view.map(|v| v.max(1.0));
+    let [w, h] = size;
+    let a = w as f64 / h as f64;
+    let (fw, fh) = if vw / vh > a { (vh * a, vh) } else { (vw, vw / a) };
+    let k = w as f64 / fw;
+    let full = [((vw * k).round() as usize).max(w), ((vh * k).round() as usize).max(h)];
+    let at = [(full[0] - w) / 2, (full[1] - h) / 2, w, h];
+    ([(vw - fw) / 2.0, (vh - fh) / 2.0, fw, fh], full, at)
+}
+
 /// The most pixels (frames × width × height) a GIF may have: about 400 frames of 800 × 600.
 pub const GIF_MAX_PIXELS: usize = 200_000_000;
 
@@ -1143,7 +1173,8 @@ pub fn fit_turn(bounds: Option<[V3; 2]>, yaw: f64, pitch: f64, w: f64, h: f64, o
 }
 
 /// An animated GIF of `base` turning: frame k looks from `cam` turned by degrees × k / frames
-/// about Z. `explode` and `section` are applied to every frame, as in the 3D view.
+/// about Z. `explode` and `section` are applied to every frame, as in the 3D view. With `view`
+/// (a view's size), each frame is what the view's export frame shows (see `export_frame`).
 #[allow(clippy::too_many_arguments)]
 pub fn turntable(
     base: &Scene,
@@ -1152,6 +1183,7 @@ pub fn turntable(
     cam: Camera,
     look: &Look,
     size: [usize; 2],
+    view: Option<[f64; 2]>,
     highlight: &[u64],
     spin: &Spin,
 ) -> anyhow::Result<Vec<u8>> {
@@ -1159,6 +1191,11 @@ pub fn turntable(
         anyhow::bail!(e);
     }
     let [w, h] = size;
+    // From a view: the frame it shows (see `export_frame`); else the whole picture.
+    let (full, window) = view.map_or((size, [0, 0, w, h]), |v| {
+        let (_, full, at) = export_frame(v, size);
+        (full, at)
+    });
     let n = spin.frames;
     // Exploded parts reach further: the floor (and its shadows) covers them at the widest.
     let peak = base.exploded(explode.max(spin.explode_cycle));
@@ -1182,7 +1219,7 @@ pub fn turntable(
             yaw: cam.yaw + spin.degrees * t,
             ..cam
         };
-        render(&scene, &cam, w, h, 2, highlight, look).rgba
+        render_window(&scene, &cam, full, window, 2, highlight, look).rgba
     };
     // Frames are drawn side by side; each thread has its own copy (a scene keeps a shadow cache).
     let threads = std::thread::available_parallelism().map_or(1, |t| t.get()).min(n);
@@ -1246,7 +1283,7 @@ pub fn gif(s: &State, lib: &Library, shot: &Shot, spin: &Spin) -> anyhow::Result
     }
     let base = shot_scene(s, lib, shot);
     let cam = turntable_camera(&base, shot.explode, shot.section, (shot.yaw, shot.pitch), shot.size, shot.ortho, spin);
-    turntable(&base, shot.explode, shot.section, cam, &shot.look(), shot.size, &shot.highlight, spin)
+    turntable(&base, shot.explode, shot.section, cam, &shot.look(), shot.size, None, &shot.highlight, spin)
 }
 
 fn blend(under: [u8; 3], over: [u8; 3], alpha: f32) -> [u8; 3] {
@@ -1482,6 +1519,22 @@ mod tests {
         assert_eq!(suggested_fps(10.0, [1920, 1080]), 100.0 / 11.0);
         assert_eq!(suggested_fps(60.0, [2048, 2048]), 1.0);
         assert_eq!(Spin { fps: 30.0, ..spin.clone() }.delay().0, 3);
+    }
+
+    #[test]
+    fn an_export_frame_is_the_view_cut_out() {
+        // A wide view, a square export: the frame is the view's middle square.
+        let (frame, full, at) = export_frame([200.0, 100.0], [300, 300]);
+        assert_eq!((frame, full, at), ([50.0, 0.0, 100.0, 100.0], [600, 300], [150, 0, 300, 300]));
+        // The cut-out is pixel for pixel the middle of the whole picture.
+        let (d, _) = panel_doc();
+        let scene = Scene::new(&d.s, &Library::default());
+        let cam = Camera::fit(scene.bounds, 30.0, 40.0, 60.0, 30.0, false);
+        let whole = render(&scene, &cam, 60, 30, 1, &[], &Look::default());
+        let part = render_window(&scene, &cam, [60, 30], [15, 0, 30, 30], 1, &[], &Look::default());
+        for y in 0..30 {
+            assert_eq!(part.rgba[y * 30 * 4..][..30 * 4], whole.rgba[(y * 60 + 15) * 4..][..30 * 4]);
+        }
     }
 
     #[test]

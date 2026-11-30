@@ -14,7 +14,7 @@ mod dimensions;
 mod fonts;
 mod file_dialog;
 mod geometry_cache;
-mod gif_export;
+mod export_3d;
 mod glyphs;
 mod grip_menu;
 mod grips;
@@ -218,7 +218,9 @@ struct App {
     /// The pre-flight check and its window.
     check: check_panel::Check,
     /// The Export GIF window and the GIF being made.
-    gif: gif_export::GifExport,
+    gif: export_3d::GifExport,
+    /// The Export PNG window.
+    png: export_3d::PngExport,
     /// Shift is held (over the canvas): flips ORTHO while a command runs.
     shift: bool,
     popouts: popouts::Popouts,
@@ -380,7 +382,8 @@ impl App {
             preview: None,
             three_d: None,
             check: check_panel::Check::default(),
-            gif: gif_export::GifExport::default(),
+            gif: export_3d::GifExport::default(),
+            png: export_3d::PngExport::default(),
             shift: false,
             popouts: popouts::Popouts::default(),
             tracker: tracking::Tracker::default(),
@@ -547,18 +550,6 @@ impl App {
             Some(dir) => d.set_directory(dir),
             None => d,
         }
-    }
-
-    pub(super) fn export_3d_png(&mut self, ctx: &egui::Context) {
-        self.dialog.save(ctx, Want::Export3dPng, self.export_dialog("PNG", "png", "-assembly"));
-    }
-
-    fn export_3d_png_to(&mut self, path: &Path) {
-        let Some(png) = self.three_d.as_ref().map(|v| v.picture()) else { return };
-        self.message = match png.and_then(|b| Ok(std::fs::write(path, b)?)) {
-            Ok(()) => format!("Exported {}", path.display()),
-            Err(e) => format!("Export failed: {e}"),
-        };
     }
 
     fn export_dxf(&mut self, ctx: &egui::Context) {
@@ -832,7 +823,7 @@ impl eframe::App for App {
 
 
         let (svg, dxf) = (self.svg_dialog.is_some(), self.dxf_dialog.is_some());
-        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("gif", self.gif.open), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
+        self.popouts.track(&[("parameters", self.show_parameters), ("agents", self.show_agents), ("check", self.check.open), ("gif", self.gif.open), ("png", self.png.open), ("shortcuts", self.show_shortcuts), ("svg", svg), ("dxf", dxf)]);
         if self.show_layers {
             self.layers_dialog(&ctx);
         }
@@ -843,7 +834,7 @@ impl eframe::App for App {
             self.agents_window(&ctx);
         }
         self.check_window(&ctx);
-        self.gif_window(&ctx);
+        self.export_3d_windows(&ctx);
         if self.show_shortcuts {
             self.shortcuts_window(&ctx);
         }

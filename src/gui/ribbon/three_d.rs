@@ -201,8 +201,8 @@ impl App {
                     if self.small(ui, false, Icon::Glyph(crate::gui::lucide::CUBOID), "Export STL", "Save the assembly as an STL file (mm) for 3D printing or another CAD program") {
                         self.export_stl(ui.ctx());
                     }
-                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::FILE_IMAGE), "Export PNG", "Save a picture of the view as you see it (twice its size): shaded, see-through parts, exploded and all") {
-                        self.export_3d_png(ui.ctx());
+                    if self.small(ui, self.png.open, Icon::Glyph(crate::gui::lucide::FILE_IMAGE), "Export PNG", "Save a picture of the view as you see it, at a size you choose: shaded, see-through parts, exploded and all. The view shows the frame it takes.") {
+                        self.png.open = !self.png.open;
                     }
                     if self.small(ui, self.gif.open, Icon::Glyph(crate::gui::lucide::ROTATE_3D), "Export GIF", "Save the view turning round as an animated GIF: size, frame rate, length and turn in the window") {
                         self.gif.open = !self.gif.open;

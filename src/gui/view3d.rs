@@ -6,7 +6,7 @@
 mod nav_cube;
 
 use super::App;
-use crate::export::render3d::{Camera, Look, Projector, Scene, Spin, VIEWS, render, turntable, turntable_camera};
+use crate::export::render3d::{Camera, Look, Projector, Scene, Spin, VIEWS, export_frame, render, render_window, turntable, turntable_camera};
 use crate::library;
 use crate::model::assembly::{FaceOn, MateKind, Part, Report, V3, describe};
 use eframe::egui::{
@@ -66,6 +66,8 @@ pub(super) struct View3d {
     size: [f64; 2],
     look: Look,
     pub section: Option<(usize, f64, bool)>,
+    /// The size (pixels) of a PNG or GIF being set up: its frame is drawn over the view.
+    pub export_frame: Option<[usize; 2]>,
     /// Picking the faces of a new mate.
     pub mating: Option<Mating>,
     /// What does not hold, after the last solve ("" = everything does).
@@ -147,10 +149,14 @@ const PICTURE_SCALE: f64 = 2.0;
 const EXPLODE_SECONDS: f64 = 0.6;
 
 impl View3d {
-    /// What the view shows, as a PNG twice its size, without the selection's tint.
-    pub fn picture(&self) -> anyhow::Result<Vec<u8>> {
-        let [w, h] = self.picture_size();
-        let f = render(&self.shown, &self.cam, w, h, 2, &[], &self.look);
+    /// What the view's export frame for `size` pixels shows (see `export_frame`), as a PNG,
+    /// without the selection's tint.
+    pub fn picture(&self, size: [usize; 2]) -> anyhow::Result<Vec<u8>> {
+        let [w, h] = size;
+        let (_, full, at) = export_frame(self.size, size);
+        // Smoothed edges (2 × 2 samples a pixel), but not for a huge picture: memory.
+        let ss = if w * h > 4_000_000 { 1 } else { 2 };
+        let f = render_window(&self.shown, &self.cam, full, at, ss, &[], &self.look);
         let img = image::RgbaImage::from_raw(w as u32, h as u32, f.rgba)
             .ok_or_else(|| anyhow::anyhow!("bad image size"))?;
         let mut out = std::io::Cursor::new(Vec::new());
@@ -158,27 +164,39 @@ impl View3d {
         Ok(out.into_inner())
     }
 
-    /// The size `picture` saves at, in pixels.
+    /// The view's size, twice over in pixels: a picture as sharp as the screen.
     pub fn picture_size(&self) -> [usize; 2] {
         self.size.map(|v| (v * PICTURE_SCALE).round().max(16.0) as usize)
     }
 
-    /// Making a turntable GIF of the view as it is (without the selection's tint), to run in the
-    /// background. A fitted view stays fitted all the way round; a zoomed one keeps its zoom.
-    pub fn gif_job(&self, size: [usize; 2], spin: Spin) -> impl FnOnce() -> anyhow::Result<Vec<u8>> + Send + 'static {
+    /// The view's parts as an export draws them: with their clashes when shown, before explode
+    /// and section.
+    fn export_base(&self) -> Scene {
         let mut base = self.scene.copy();
         if let Some(r) = self.report.as_ref().filter(|_| self.clashes) {
             base.show_clashes(r);
         }
-        let (explode, section, look, cam, fit) = (self.explode, self.section, self.look, self.cam, self.auto_fit);
-        move || {
-            let cam = if fit {
-                turntable_camera(&base, explode, section, (cam.yaw, cam.pitch), size, cam.ortho, &spin)
-            } else {
-                cam
-            };
-            turntable(&base, explode, section, cam, &look, size, &[], &spin)
-        }
+        base
+    }
+
+    /// Making a turntable GIF of the view's export frame for `size` (without the selection's
+    /// tint), to run in the background. The first frame is what the frame shows now.
+    pub fn gif_job(&self, size: [usize; 2], spin: Spin) -> impl FnOnce() -> anyhow::Result<Vec<u8>> + Send + 'static {
+        let base = self.export_base();
+        let (explode, section, look, cam, view) = (self.explode, self.section, self.look, self.cam, self.size);
+        move || turntable(&base, explode, section, cam, &look, size, Some(view), &[], &spin)
+    }
+
+    /// Zoom and centre the view so its export frame for `size` holds the parts (all the way round a
+    /// turn of `degrees`, exploded as far as `explode_cycle`).
+    pub fn fit_export(&mut self, size: [usize; 2], degrees: f64, explode_cycle: f64) {
+        let spin = Spin { degrees, explode_cycle, ..Spin::default() };
+        let e = turntable_camera(&self.export_base(), self.explode, self.section, (self.cam.yaw, self.cam.pitch), size, self.cam.ortho, &spin);
+        // The frame shows the export's picture at the view's scale: the view stands further back
+        // as much as the frame is smaller than the view.
+        let ([_, _, _, fh], _, _) = export_frame(self.size, size);
+        self.cam = Camera { distance: e.distance * self.size[1] / fh.max(1.0), ..e };
+        self.auto_fit = false;
     }
 
     /// Glide to an explode of `to` (0 = assembled).
@@ -219,6 +237,7 @@ impl View3d {
             size: [800.0, 600.0],
             look: Look::default(),
             section: None,
+            export_frame: None,
             mating: None,
             broken: String::new(),
             report: None,
@@ -369,7 +388,15 @@ impl App {
         let (w, h) = (rect.width() as f64, rect.height() as f64);
         v.size = [w, h];
         if v.auto_fit {
-            v.cam = Camera::fit(v.scene.bounds, v.cam.yaw, v.cam.pitch, w, h, v.cam.ortho);
+            v.cam = match v.export_frame {
+                // An export being set up: fit the parts in its frame.
+                Some(size) => {
+                    let e = Camera::fit(v.scene.bounds, v.cam.yaw, v.cam.pitch, size[0] as f64, size[1] as f64, v.cam.ortho);
+                    let ([_, _, _, fh], _, _) = export_frame([w, h], size);
+                    Camera { distance: e.distance * h / fh.max(1.0), ..e }
+                }
+                None => Camera::fit(v.scene.bounds, v.cam.yaw, v.cam.pitch, w, h, v.cam.ortho),
+            };
         }
         let before = v.cam;
         v.nav.update(ui, rect, &mut v.cam, &mut v.auto_fit, now);
@@ -635,6 +662,21 @@ impl App {
                 Color32::WHITE,
             );
         }
+        // The frame an export being set up takes, the rest dimmed.
+        if let Some(size) = v.export_frame {
+            let ([x, y, fw, fh], _, _) = export_frame([w, h], size);
+            let f = Rect::from_min_size(rect.min + vec2(x as f32, y as f32), vec2(fw as f32, fh as f32));
+            let shade = Color32::from_black_alpha(100);
+            for r in [
+                Rect::from_min_max(rect.min, Pos2::new(rect.max.x, f.min.y)),
+                Rect::from_min_max(Pos2::new(rect.min.x, f.max.y), rect.max),
+                Rect::from_min_max(Pos2::new(rect.min.x, f.min.y), Pos2::new(f.min.x, f.max.y)),
+                Rect::from_min_max(Pos2::new(f.max.x, f.min.y), Pos2::new(rect.max.x, f.max.y)),
+            ] {
+                painter.rect_filled(r, 0.0, shade);
+            }
+            painter.rect_stroke(f, 0.0, Stroke::new(1.5, theme.accent), egui::StrokeKind::Inside);
+        }
         axes(&painter, rect, &v.cam, theme.text);
         v.nav.paint(&painter, rect, &v.cam);
         let hint = if v.scene.parts.is_empty() {
@@ -873,7 +915,7 @@ impl App {
             }
         }
         if save_picture {
-            self.export_3d_png(&response.ctx);
+            self.png.open = true;
         }
     }
 

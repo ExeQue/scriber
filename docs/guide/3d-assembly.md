@@ -184,18 +184,22 @@ or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels pi
 
 ![Pictures for an assembly guide: the body faded so the cap and sails stand out, and the windmill exploded](/screenshots/3d-instructions.webp)
 
-**Export PNG** (3D tab, **Inspect**, or right-click empty space ▸ **Save picture…**) saves the view
-as you see it, at twice its size and without the selection's colour.
+**Export PNG** (3D tab, **Inspect**, or right-click empty space ▸ **Save picture…**) opens a window
+for the picture's size in pixels (**As the view**: the view's size twice over, as sharp as the
+screen). While it is open the view shows the frame the picture takes, the rest dimmed: what is in the
+frame is what is saved, as you see it, without the selection's colour. A fitted view fits the parts
+in the frame; **Fit** zooms and centres the view so the frame holds every part.
 
 Agents make the same pictures with `export_3d_png` (`shaded`, `floor`, and `ghost` with
 `ghost_opacity` to fade parts in one picture without changing them).
 
 **Export GIF** (3D tab, **Inspect**) saves the view turning round as an animated GIF, for showing
 a model off. It starts from the view as you see it (shaded, see-through parts, explode, section) and
-turns about the upright axis through the middle of the assembly. A fitted view stays fitted all the
-way round; a zoomed view keeps its zoom. The window sets:
+turns about the upright axis through the middle of the assembly. As for PNG, the view shows the
+frame it takes: that is the first frame. **Fit** zooms and centres the view so the frame holds every
+part all the way round (and exploded, when it explodes). The window sets:
 
-- **Size** in pixels (16 to 2048 each way); **As the view** takes the size **Export PNG** uses.
+- **Size** in pixels (16 to 2048 each way); **As the view**: the view's size twice over.
 - **Frame rate**: 1 to 50 fps. A GIF keeps frame times in hundredths of a second, so 100 / n fps
   (50, 33.3, 25, 20, 16.7, …, 10, …, 1) play exactly; for other rates the window shows the rate the GIF plays at.
   With **Auto** (on until you type a rate) it takes the highest rate the length and size allow
