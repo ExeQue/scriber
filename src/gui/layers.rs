@@ -230,7 +230,13 @@ fn short_row(ui: &mut egui::Ui, layer: &mut Layer, current: u64, action: &mut Op
         // Name (and the operation when the name doesn't already say it) in the room left of the toggles.
         let text = if layer.name.eq_ignore_ascii_case(op_label(layer.op)) { layer.name.clone() } else { format!("{}  ·  {}", layer.name, op_label(layer.op)) };
         let room = (ui.available_width() - 2.0 * 26.0 - 4.0).max(40.0);
-        let name = ui.add_sized([room, 20.0], egui::Label::new(text).truncate().sense(egui::Sense::click())).on_hover_text(format!("{}: {}", op_label(layer.op), op_help(layer.op)));
+        let name = ui
+            .allocate_ui_with_layout(egui::vec2(room, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_min_width(room);
+                ui.add(egui::Label::new(text).truncate().sense(egui::Sense::click()))
+            })
+            .inner
+            .on_hover_text(format!("{}: {}", op_label(layer.op), op_help(layer.op)));
         if name.clicked() {
             *action = Some(Action::Current(layer.id));
         }

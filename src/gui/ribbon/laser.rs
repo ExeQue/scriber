@@ -65,15 +65,22 @@ impl App {
         let mut set_layer = None;
         let title = if items.is_empty() { "Layer for new shapes".to_string() } else { format!("Layer of {} selected", items.len()) };
         let open_shapes = items.iter().any(|i| !i.1);
+        // A list, three to a column: swatch then name. The name stays in compact mode too, as a
+        // bare swatch does not say which layer it is.
         panel(ui, &title, |ui| {
-            for l in &d.s.layers {
-                let mut tip = format!("{}\n{}: {}", l.name, op_label(l.op), op_help(l.op));
-                if l.op == Op::Engrave && open_shapes {
-                    tip = format!("{tip}\n{OPEN_SCORED}");
-                }
-                if super::button(ui, true, false, layer == Some(l.id), Icon::Swatch(rgb(l.rgb())), &l.name).on_hover_text(tip).clicked() {
-                    set_layer = Some(l.id);
-                }
+            for column in d.s.layers.chunks(3) {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for l in column {
+                        let mut tip = format!("{}\n{}: {}", l.name, op_label(l.op), op_help(l.op));
+                        if l.op == Op::Engrave && open_shapes {
+                            tip = format!("{tip}\n{OPEN_SCORED}");
+                        }
+                        if super::button(ui, false, false, layer == Some(l.id), Icon::Swatch(rgb(l.rgb())), &l.name).on_hover_text(tip).clicked() {
+                            set_layer = Some(l.id);
+                        }
+                    }
+                });
             }
         });
         drop(d);

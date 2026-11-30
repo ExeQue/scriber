@@ -24,7 +24,7 @@ shape is engraved.
 
 On the right, above the properties. Per layer:
 
-- the **current layer** radio button: new shapes go there (also the layer pills on the Home tab);
+- the **current layer** radio button: new shapes go there (also the layer list on the Home tab: a colour swatch and the name, three to a column; the current one is highlighted);
 - colour (only on screen; by default the operation's colour), name and operation;
 - **show** and **lock** toggles. A hidden layer is not drawn, lasered, checked or exported. Shapes
   on a locked layer are drawn but cannot be selected or changed;
