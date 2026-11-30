@@ -45,6 +45,7 @@ back to the drawing. The drawing and the assembly are saved together in the `.sc
 | Edit its shapes | Double-click the part, or **Edit in 2D** |
 | Remove a part | <kbd>Del</kbd>; its shapes stay in the drawing |
 | Undo | <kbd>Ctrl</kbd>+<kbd>Z</kbd>, as in 2D: parts share the drawing's undo |
+| More | Right-click a part: opacity, grounded, turn, lay flat, on floor, duplicate, edit in 2D, delete. Right-click empty space: fit, shaded, floor, labels, explode, interference. |
 
 The floor grid has 10 mm squares, with a darker line every 100 mm. The axes in the corner show
 which way X (red), Y (green) and Z (blue, up) point.

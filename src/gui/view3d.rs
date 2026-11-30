@@ -58,6 +58,8 @@ pub(super) struct View3d {
     pub explode: f64,
     /// An explode on its way: from, to, and when it started.
     explode_anim: Option<(f64, f64, f64)>,
+    /// The part the context menu is for (None: the menu for the view).
+    menu_part: Option<u64>,
     pub section: Option<(usize, f64, bool)>,
     /// Picking the faces of a new mate.
     pub mating: Option<Mating>,
@@ -83,6 +85,16 @@ pub(super) struct Mating {
     pub offset: f64,
     pub angle: f64,
     pub first: Option<(FaceOn, V3, V3)>,
+}
+
+/// A view setting picked in the context menu.
+enum ViewToggle {
+    Fit,
+    Shaded,
+    Floor,
+    Labels,
+    Explode,
+    Clashes,
 }
 
 /// A button pressed in the parts panel, run after it is drawn.
@@ -156,6 +168,7 @@ impl View3d {
             clashes: false,
             explode: 0.0,
             explode_anim: None,
+            menu_part: None,
             section: None,
             mating: None,
             broken: String::new(),
@@ -619,6 +632,162 @@ impl App {
         }
         if let Some(id) = double {
             self.edit_part_in_2d(id);
+        }
+        self.context_menu_3d(&response, rect);
+    }
+
+    /// Right-click (without dragging): the part's actions, or the view's on empty space.
+    fn context_menu_3d(&mut self, response: &egui::Response, rect: Rect) {
+        let Some(v) = self.three_d.as_mut() else {
+            return;
+        };
+        if response.secondary_clicked() {
+            let hit = response
+                .interact_pointer_pos()
+                .and_then(|p| v.pick(p - rect.min));
+            if let Some(id) = hit.filter(|id| !v.selected.contains(id)) {
+                v.selected = vec![id];
+            }
+            v.menu_part = hit;
+        }
+        let menu_part = v.menu_part;
+        let doc = self.doc.clone();
+        let chosen = v.selected.clone();
+        let mut action = None;
+        let mut view = None;
+        response.context_menu(|ui| {
+            let Some(id) = menu_part else {
+                let Some(v) = self.three_d.as_ref() else {
+                    return;
+                };
+                for (on, label, what) in [
+                    (false, "Fit", ViewToggle::Fit),
+                    (v.shaded, "Shaded", ViewToggle::Shaded),
+                    (v.floor, "Floor", ViewToggle::Floor),
+                    (v.labels, "Labels", ViewToggle::Labels),
+                    (v.explode > 0.0, "Explode", ViewToggle::Explode),
+                    (v.clashes, "Interference", ViewToggle::Clashes),
+                ] {
+                    let text = if on {
+                        format!("✔ {label}")
+                    } else {
+                        label.to_string()
+                    };
+                    if ui.button(text).clicked() {
+                        view = Some(what);
+                        ui.close();
+                    }
+                }
+                return;
+            };
+            let (opacity, grounded, name) = {
+                let d = doc.lock();
+                let p = d.s.part(id);
+                (
+                    p.and_then(|p| p.opacity).unwrap_or(1.0),
+                    p.is_some_and(|p| p.grounded),
+                    p.map_or(String::new(), |p| {
+                        if p.name.is_empty() {
+                            format!("Part {}", p.id)
+                        } else {
+                            p.name.clone()
+                        }
+                    }),
+                )
+            };
+            ui.label(
+                egui::RichText::new(if chosen.len() > 1 {
+                    format!("{} parts", chosen.len())
+                } else {
+                    name
+                })
+                .strong(),
+            );
+            ui.horizontal(|ui| {
+                ui.label("Opacity");
+                let mut o = opacity;
+                let r = ui.add(egui::Slider::new(&mut o, 0.05..=1.0).max_decimals(2));
+                if r.changed() {
+                    let mut d = doc.lock();
+                    // One undo step per drag (or per click).
+                    if r.drag_started() || !r.dragged() {
+                        d.checkpoint();
+                    }
+                    for pid in &chosen {
+                        if let Some(p) = d.s.part_mut(*pid) {
+                            p.opacity = (o < 1.0).then_some(o);
+                        }
+                    }
+                    d.touch();
+                }
+            });
+            let mut g = grounded;
+            if ui
+                .checkbox(&mut g, "Grounded")
+                .on_hover_text("Mates never move it")
+                .changed()
+            {
+                let mut d = doc.lock();
+                d.checkpoint();
+                for pid in &chosen {
+                    if let Some(p) = d.s.part_mut(*pid) {
+                        p.grounded = g;
+                    }
+                }
+                d.touch();
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label("Turn 90°");
+                for (k, n) in ["X", "Y", "Z"].iter().enumerate() {
+                    if ui.button(*n).clicked() {
+                        action = Some(PartAction::Turn(k));
+                    }
+                }
+            });
+            for (label, a) in [
+                ("Lay flat", PartAction::LayFlat),
+                ("On floor", PartAction::OnFloor),
+                ("Duplicate", PartAction::Duplicate),
+                ("Edit in 2D", PartAction::Edit2d),
+            ] {
+                if ui.button(label).clicked() {
+                    action = Some(a);
+                    ui.close();
+                }
+            }
+            ui.separator();
+            if ui.button("Delete part").clicked() {
+                action = Some(PartAction::Delete);
+                ui.close();
+            }
+        });
+        match action {
+            Some(PartAction::Turn(axis)) => self.turn_parts(axis, 90.0),
+            Some(PartAction::LayFlat) => self.lay_flat_parts(),
+            Some(PartAction::OnFloor) => self.drop_parts(),
+            Some(PartAction::Edit2d) => {
+                if let Some(id) = menu_part {
+                    self.edit_part_in_2d(id)
+                }
+            }
+            Some(PartAction::Duplicate) => self.duplicate_parts(),
+            Some(PartAction::Delete) => self.delete_parts(),
+            Some(PartAction::Use2d) | None => {}
+        }
+        let now = response.ctx.input(|i| i.time);
+        if let (Some(what), Some(v)) = (view, self.three_d.as_mut()) {
+            match what {
+                ViewToggle::Fit => v.fit(),
+                ViewToggle::Shaded => v.shaded = !v.shaded,
+                ViewToggle::Floor => v.floor = !v.floor,
+                ViewToggle::Labels => v.labels = !v.labels,
+                ViewToggle::Explode => {
+                    let to = if v.explode > 0.0 { 0.0 } else { 0.6 };
+                    v.explode_to(to, now);
+                }
+                ViewToggle::Clashes => v.clashes = !v.clashes,
+            }
         }
     }
 
