@@ -13,6 +13,10 @@ keeps *No output* layers as reference that is not lasered; see below).
 
 Text is exported as outlines, so the laser software does not need the font.
 
+The save window starts in the project's folder, with the project's name: `falcon9.scrbr` suggests
+`falcon9.svg`, `falcon9.xs` and so on, and the 3D exports (PNG, GIF, STL) `falcon9-assembly.png`. A
+project that has not been saved yet suggests `design` and `assembly`.
+
 ## xTool Studio projects
 
 *Scriber is an independent project, not affiliated with, endorsed by or sponsored by xTool. xTool and xTool Studio are trademarks of their owners. See [the .xs format notes](../xs-format).*

@@ -132,7 +132,7 @@ impl App {
             });
         self.gif.open = open;
         if export {
-            self.dialog.save(ctx, super::Want::Export3dGif, rfd::FileDialog::new().add_filter("GIF", &["gif"]).set_file_name("assembly.gif"));
+            self.dialog.save(ctx, super::Want::Export3dGif, self.export_dialog("GIF", "gif", "-assembly"));
         }
     }
 

@@ -75,6 +75,16 @@ enum Want {
     ExportXs(u64),
 }
 
+/// An export's file name: the project file's name with `suffix` ("-assembly" for the 3D exports),
+/// e.g. falcon9.scrbr gives falcon9-assembly.gif; "design" (2D) or "assembly" (3D) before it is saved.
+fn export_name(project: Option<&Path>, suffix: &str, ext: &str) -> String {
+    match project.and_then(Path::file_stem) {
+        Some(stem) => format!("{}{suffix}.{ext}", stem.to_string_lossy()),
+        None if suffix.is_empty() => format!("design.{ext}"),
+        None => format!("{}.{ext}", suffix.trim_start_matches('-')),
+    }
+}
+
 /// What to do once a save is done.
 #[derive(Clone, Copy)]
 enum AfterSave {
@@ -503,7 +513,7 @@ impl App {
     }
 
     fn export_svg(&mut self, ctx: &egui::Context) {
-        self.dialog.save(ctx, Want::ExportSvg(self.doc_id), rfd::FileDialog::new().add_filter("SVG", &["svg"]).set_file_name("design.svg"));
+        self.dialog.save(ctx, Want::ExportSvg(self.doc_id), self.export_dialog("SVG", "svg", ""));
     }
 
     fn export_svg_to(&mut self, id: u64, path: &Path) {
@@ -516,7 +526,7 @@ impl App {
     }
 
     pub(super) fn export_stl(&mut self, ctx: &egui::Context) {
-        self.dialog.save(ctx, Want::ExportStl(self.doc_id), rfd::FileDialog::new().add_filter("STL", &["stl"]).set_file_name("assembly.stl"));
+        self.dialog.save(ctx, Want::ExportStl(self.doc_id), self.export_dialog("STL", "stl", "-assembly"));
     }
 
     fn export_stl_to(&mut self, id: u64, path: &Path) {
@@ -528,8 +538,19 @@ impl App {
         };
     }
 
+    /// A save dialog for an export of the active document, in its project's folder and named after
+    /// its project file (see `export_name`).
+    fn export_dialog(&self, filter: &str, ext: &str, suffix: &str) -> rfd::FileDialog {
+        let path = self.doc.lock().path.clone();
+        let d = rfd::FileDialog::new().add_filter(filter, &[ext]).set_file_name(export_name(path.as_deref(), suffix, ext));
+        match path.as_deref().and_then(Path::parent) {
+            Some(dir) => d.set_directory(dir),
+            None => d,
+        }
+    }
+
     pub(super) fn export_3d_png(&mut self, ctx: &egui::Context) {
-        self.dialog.save(ctx, Want::Export3dPng, rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("assembly.png"));
+        self.dialog.save(ctx, Want::Export3dPng, self.export_dialog("PNG", "png", "-assembly"));
     }
 
     fn export_3d_png_to(&mut self, path: &Path) {
@@ -541,7 +562,7 @@ impl App {
     }
 
     fn export_dxf(&mut self, ctx: &egui::Context) {
-        self.dialog.save(ctx, Want::ExportDxf(self.doc_id), rfd::FileDialog::new().add_filter("DXF", &["dxf"]).set_file_name("design.dxf"));
+        self.dialog.save(ctx, Want::ExportDxf(self.doc_id), self.export_dialog("DXF", "dxf", ""));
     }
 
     fn export_dxf_to(&mut self, id: u64, path: &Path) {
@@ -555,7 +576,7 @@ impl App {
     }
 
     fn export_png(&mut self, ctx: &egui::Context) {
-        self.dialog.save(ctx, Want::ExportPng(self.doc_id), rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("design.png"));
+        self.dialog.save(ctx, Want::ExportPng(self.doc_id), self.export_dialog("PNG", "png", ""));
     }
 
     fn export_png_to(&mut self, id: u64, path: &Path) {
@@ -568,7 +589,7 @@ impl App {
     }
 
     fn export_xs(&mut self, ctx: &egui::Context) {
-        self.dialog.save(ctx, Want::ExportXs(self.doc_id), rfd::FileDialog::new().add_filter("xTool Studio", &["xs"]).set_file_name("design.xs"));
+        self.dialog.save(ctx, Want::ExportXs(self.doc_id), self.export_dialog("xTool Studio", "xs", ""));
     }
 
     fn export_xs_to(&mut self, id: u64, path: &Path) {
@@ -920,5 +941,20 @@ mod icon_tests {
         assert_eq!(px(230, 128)[3], 255, "the wood is opaque");
         let burn = px(128, 128); // the middle bar of the S
         assert!(burn[0] < 90 && burn[3] == 255, "the S is burned dark: {burn:?}");
+    }
+}
+
+#[cfg(test)]
+mod export_name_tests {
+    use super::export_name;
+    use std::path::Path;
+
+    #[test]
+    fn exports_are_named_after_the_project() {
+        let p = Some(Path::new("/home/me/Scriber/falcon9/falcon9-566x180-1.scrbr"));
+        assert_eq!(export_name(p, "-assembly", "gif"), "falcon9-566x180-1-assembly.gif");
+        assert_eq!(export_name(p, "", "xs"), "falcon9-566x180-1.xs");
+        assert_eq!(export_name(None, "-assembly", "stl"), "assembly.stl");
+        assert_eq!(export_name(None, "", "svg"), "design.svg");
     }
 }
