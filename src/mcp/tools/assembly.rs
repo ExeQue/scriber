@@ -113,7 +113,9 @@ pub struct Export3dPng {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Export3dGif {
-    /// Frames per second, 1 to 50; default 25. Exact only for 100 / n (50, 25, 20, 10, 5, 4, 2, 1).
+    /// Frames per second, 1 to 50. Exact only for 100 / n (50, 25, 20, 10, 5, 4, 2, 1). Default: with
+    /// seconds, a rate suggested for the length, turn and size (about 2° a frame, 10 to 50 fps, fewer
+    /// for a big GIF); else 25.
     pub fps: Option<f64>,
     /// Pictures in the animation, 2 to 720; default 72 (5° apart on a full turn).
     pub frames: Option<usize>,
@@ -549,7 +551,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Render the 3D assembly as an animated GIF turntable: the view turns about the upright axis through the assembly's middle, framed so the parts stay in the picture all the way round. Takes every export_3d_png option (view or yaw/pitch for the first frame, ortho, width/height (default 640 × 480, at most 2048), highlight, labels, explode, section, clashes, shaded, floor, ghost); path is required and should end in .gif. fps 1 to 50 (default 25): a GIF stores frame times in hundredths of a second, so only 50, 25, 20, 10, 5, 4, 2 and 1 are exact, others are rounded (the reply gives the fps it plays at). frames (2 to 720, default 72) or seconds sets the length; degrees (default 360, negative = the other way, 0 = no turn) how far it turns over it. explode_cycle: explode out to this and back in once per loop. once: play once instead of looping forever. 256 colours per frame. frames × width × height is capped at 200 million pixels. Returns path, frames, fps, seconds and bytes."
+        description = "Render the 3D assembly as an animated GIF turntable: the view turns about the upright axis through the assembly's middle, framed so the parts stay in the picture all the way round. Takes every export_3d_png option (view or yaw/pitch for the first frame, ortho, width/height (default 640 × 480, at most 2048), highlight, labels, explode, section, clashes, shaded, floor, ghost); path is required and should end in .gif. fps 1 to 50 (default: suggested from seconds, degrees and size when seconds is given, else 25): a GIF stores frame times in hundredths of a second, so only 50, 25, 20, 10, 5, 4, 2 and 1 are exact, others are rounded (the reply gives the fps it plays at). frames (2 to 720, default 72) or seconds sets the length; degrees (default 360, negative = the other way, 0 = no turn) how far it turns over it. explode_cycle: explode out to this and back in once per loop. once: play once instead of looping forever. 256 colours per frame. frames × width × height is capped at 200 million pixels. Returns path, frames, fps, seconds and bytes."
     )]
     fn export_3d_gif(&self, Parameters(p): Parameters<Export3dGif>) -> ToolResult {
         let Some(path) = p.shot.path.clone() else {
@@ -559,7 +561,11 @@ impl Server {
             Ok(s) => s,
             Err(e) => return fail(e),
         };
-        let fps = p.fps.unwrap_or(25.0);
+        // Without fps: the suggested rate for the length (seconds, else 72 frames at 25 fps).
+        let fps = p.fps.unwrap_or_else(|| match (p.frames, p.seconds) {
+            (None, Some(sec)) => render3d::suggested_fps(sec, p.degrees.unwrap_or(360.0), shot.size),
+            _ => 25.0,
+        });
         let frames = match (p.frames, p.seconds) {
             (Some(n), _) => n,
             (None, Some(sec)) if sec.is_finite() && sec > 0.0 => (sec * fps).round() as usize,

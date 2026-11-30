@@ -170,6 +170,8 @@ way round; a zoomed view keeps its zoom. The window sets:
 - **Size** in pixels (16 to 2048 each way); **As the view** takes the size **Export PNG** uses.
 - **Frame rate**: 1 to 50 fps. A GIF keeps frame times in hundredths of a second, so 50, 25, 20,
   10, 5, 4, 2 and 1 fps play exactly; for other rates the window shows the rate the GIF plays at.
+  With **Auto** (on until you type a rate) it suggests one for the length, turn and size: about 2° a
+  frame, at least 10 fps, and fewer frames for a big GIF, so it stays a few MB.
 - **Length** in seconds, and how far it **turns** in that time (360° = once round; **Other way**
   turns it clockwise).
 - **Explode out and back in**: the parts glide apart and back once per loop.

@@ -200,7 +200,8 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   `update_part`.
 - **Turntable**: `export_3d_gif` (path required) renders an animated GIF of the assembly turning
   round, with every `export_3d_png` option for the first frame (`view`/`yaw`/`pitch`, `shaded`,
-  `explode`, `section`, …) plus `fps` (1 to 50; exact only for 50, 25, 20, 10, 5, 4, 2, 1),
+  `explode`, `section`, …) plus `fps` (1 to 50; exact only for 50, 25, 20, 10, 5, 4, 2, 1; leave it
+  out with `seconds` to get a rate suggested for the length, turn and size),
   `frames` or `seconds`, `degrees` (360 default, negative = the other way), `explode_cycle` (out and
   back once per loop) and `once`. Default 640 × 480; a tall model reads better in a portrait size.
 - `export_stl` writes the assembly (or `parts`) as binary STL in mm.

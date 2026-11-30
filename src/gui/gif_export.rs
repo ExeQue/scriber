@@ -2,7 +2,7 @@
 //! see-through parts, explode, section) turns once round; the GIF is made in the background.
 
 use super::App;
-use crate::export::render3d::Spin;
+use crate::export::render3d::{Spin, suggested_fps};
 use eframe::egui;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
@@ -11,6 +11,8 @@ pub(super) struct GifExport {
     pub open: bool,
     size: [usize; 2],
     fps: f64,
+    /// The frame rate follows the suggestion for the length, turn and size.
+    auto_fps: bool,
     seconds: f64,
     degrees: f64,
     /// Turn clockwise seen from above instead of counter-clockwise.
@@ -29,6 +31,7 @@ impl Default for GifExport {
             open: false,
             size: [800, 600],
             fps: 25.0,
+            auto_fps: true,
             seconds: 4.0,
             degrees: 360.0,
             reverse: false,
@@ -90,8 +93,19 @@ impl App {
                     });
                     ui.end_row();
                     ui.label("Frame rate");
-                    ui.add(egui::DragValue::new(&mut g.fps).range(1.0..=50.0).speed(0.2).max_decimals(1).suffix(" fps"))
-                        .on_hover_text("A GIF keeps frame times in hundredths of a second, so 50, 25, 20, 10, 5, 4, 2 and 1 fps play exactly; other rates are rounded to the nearest of those times.");
+                    ui.horizontal(|ui| {
+                        if g.auto_fps {
+                            g.fps = suggested_fps(g.seconds, g.degrees, g.size);
+                        }
+                        let typed = ui
+                            .add(egui::DragValue::new(&mut g.fps).range(1.0..=50.0).speed(0.2).max_decimals(1).suffix(" fps"))
+                            .on_hover_text("A GIF keeps frame times in hundredths of a second, so 50, 25, 20, 10, 5, 4, 2 and 1 fps play exactly; other rates are rounded to the nearest of those times.")
+                            .changed();
+                        if typed {
+                            g.auto_fps = false;
+                        }
+                        ui.checkbox(&mut g.auto_fps, "Auto").on_hover_text("Suggest a rate for the length, turn and size: about 2° a frame, at least 10 fps, fewer frames for a big GIF so it stays a few MB");
+                    });
                     ui.end_row();
                     ui.label("Length");
                     ui.add(egui::DragValue::new(&mut g.seconds).range(0.2..=60.0).speed(0.1).fixed_decimals(1).suffix(" s"));
