@@ -49,6 +49,12 @@ the back. Either way works:
 In 3D the back-side shapes are on the parts' bottom faces, so they read the right way when you look at
 the back.
 
+A part sits a little loose in its hole: the kerf (about 0.1–0.2 mm) and placing it by hand give some
+0.2–0.4 mm of play, and with the whole sheet turned, how the sheet lines up adds to it. So on the
+back, let engraving and scores that must reach the edge run about 0.5 mm past the cut line (0.5–1 mm
+for a turned sheet), for example an outward **Offset** of the outline. Keep text and motifs inside
+the part about 1 mm from the edge. The 3D view trims what runs past the part.
+
 **Back side job** (Laser tab, **Export**; there only when a layer is set to Back) opens the second job
 in a new tab: the back-side layers on top, and the front's cut lines on a No output layer, *Front
 cuts (guide)*, to line the sheet up with (mirrored when the whole sheet is turned over). Front

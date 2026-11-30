@@ -206,6 +206,11 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   back. `back_side_job` opens the second job as a new document: the back layers on top and the
   front cut lines as a no_output guide layer (mirrored for `sheet`); its file is meant as
   `<name>-back.scrbr`. For the first job the back layers are hidden.
+  A part sits a little loose in the jig (the kerf, about 0.1–0.2 mm, and placing it by hand: 0.2–0.4
+  mm of play; with `sheet`, also how the sheet lines up against its stop). So on the back, let
+  fills and bands that must reach the edge run about 0.5 mm past the cut line (0.5–1 mm for
+  `sheet`), e.g. `offset` a copy of the outline outward; keep text and motifs inside the part about
+  1 mm from the edge. 3D trims what runs past the part, so it still looks right.
 - **Bought parts** (a dowel, a rod): draw the cross-section on a no_output or hidden layer (a Ø8 circle) and
   `add_part` it with `thickness` = its length; it is never lasered but shows in 3D and takes mates.
 - **Instruction pictures**: `export_3d_png` with `shaded: true` (sun, shadows, floor), `floor: false`,
