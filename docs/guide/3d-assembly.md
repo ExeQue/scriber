@@ -21,11 +21,15 @@ panel. The same shapes can make several parts: the two equal sides of a box are 
 twice (or press **Duplicate**).
 
 Only cut shapes make the solid. When none of the selected shapes are on a cut layer, every closed
-shape is used instead, even on the No output layer. Images are not shown in 3D.
+shape is used instead, even on the No output layer or a hidden layer. Images are not shown in 3D.
 
-**Bought parts** such as a dowel are drawn as helpers: a Ø8 mm circle on the No output layer, made a
-part with its own thickness set to the dowel's length (140 mm, say). It is never lasered, but it shows
-in 3D, and an **Insert** mate puts it through its holes.
+On wood and on plywood & MDF (the material's category), the laser chars the walls it cuts through,
+so the 3D view draws a part's edges in the material's burn colour (else a dark shade of its colour),
+as they come out of the machine. Other materials, such as acrylic, keep plain edges.
+
+**Bought parts** such as a dowel are drawn as helpers: a Ø8 mm circle on the No output layer (or a
+hidden layer), made a part with its own thickness set to the dowel's length (140 mm, say). It is never
+lasered, but it shows in 3D, and an **Insert** mate puts it through its holes.
 
 ### Axles
 

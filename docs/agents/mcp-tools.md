@@ -336,7 +336,7 @@ Explode (AutoCAD EXPLODE, empty ids = the selection): a compound path becomes on
 
 ## export_3d_png
 
-Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside. clashes: show interference in red. shaded: sunlight, shadows and a floor, for a picture of the finished piece. floor: false leaves the floor out. ghost: part ids drawn see-through in this picture only (a part's own opacity is set with update_part). Without a path the image is returned so you can look at it.
+Render the 3D assembly as a PNG: shaded parts with their outline edges, engraving and scored lines, on a floor grid (10 mm squares, every 100 mm darker), fitted to the picture. view: iso (default), front, back, left, right, top or bottom; or yaw (degrees around Z, 0 = from the front/-Y, 90 = from the right/+X) and pitch (degrees above the floor). ortho: true for a parallel projection. highlight: part ids to tint. labels: write each part's id and name on it. explode: move the parts apart (0.5 is a good start). section: {axis, at, keep_above} cuts the assembly open at a plane to look inside, framed on what is left (a close-up of that end). Cut walls of wood and plywood/MDF parts are drawn charred, as the laser leaves them. clashes: show interference in red. shaded: sunlight, shadows and a floor, for a picture of the finished piece. floor: false leaves the floor out. ghost: part ids drawn see-through in this picture only (a part's own opacity is set with update_part). Without a path the image is returned so you can look at it.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -525,7 +525,7 @@ Merge a Scriber library file (.scrlib, or a library zip .zip with .scriber.json 
 
 ## import_svg
 
-Import an SVG file (path) or SVG text/base64 (data). Each path becomes an item (subpaths stay one compound path), curves become arcs, text becomes outlines and raster images greyscale images. Stroke colour sets the op: red = cut, blue = score, black/dark = engrave, grey or green = no_output, other colours = cut. A fill on a closed path means engrave the area, except a grey or green fill (no_output); a path with both a fill and a stroke becomes two items (the fill's op, then the stroke's) unless both give the same op. A path with neither fill nor stroke (or a fully transparent fill) comes in as no_output, handy as a boolean cutter. Each item goes on the current layer when that has its op, else on the first layer with it. Units in the file (mm, cm, in) are honoured; plain numbers are px at 96 per inch. Returns ids and items (compact, verbose: true for geometry), each with svg_id (the element's id, empty when it has none) and element (index of the SVG path/image in document order; one element can give two items).
+Import an SVG file (path) or SVG text/base64 (data). Each path becomes an item (subpaths stay one compound path), curves become arcs, text becomes outlines and raster images greyscale images. Stroke colour sets the op: red = cut, blue = score, black/dark = engrave, grey or green = no_output, other colours = cut. A fill on a closed path means engrave the area, except a grey or green fill (no_output); a path with both a fill and a stroke becomes two items (the fill's op, then the stroke's) unless both give the same op. A path with neither fill nor stroke (or a fully transparent fill) comes in as no_output, handy as a boolean cutter. Each item goes on the current layer when that has its op, else on the first layer with it. Units in the file (mm, cm, in) are honoured; plain numbers are px at 96 per inch. tabs gives every cut path the same tabs. Returns ids and items (compact, verbose: true for geometry), each with svg_id (the element's id, empty when it has none) and element (index of the SVG path/image in document order; one element can give two items).
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
@@ -536,6 +536,7 @@ Import an SVG file (path) or SVG text/base64 (data). Each path becomes an item (
 | `width` | number |  | Scale the drawing to this width in mm (overrides scale). |
 | `scale` | number |  | Extra factor on the file's own size; 1.333 (96/72) for 72 DPI files. Default 1. |
 | `tolerance` | number |  | Largest distance in mm between a curve and the arcs that replace it. Default 0.01. |
+| `tabs` | [Tabs](#type-tabs) |  | Tabs (as in add_items) for every cut path it brings in, e.g. on a sheet of parts. |
 | `verbose` | boolean |  | Reply with each item's full geometry. Default false: id, name, layer, op, kind, bbox, rotation and (paths) contour and vertex counts; get_document with ids gives the geometry later. |
 | `document` | integer |  | The open document to work on (id from list_documents); missing = the active tab, the one the person sees. |
 
@@ -1017,11 +1018,12 @@ Unsubscribe from a library source: its machines and materials leave the library 
 
 ## update_item
 
-Change an item's name, layer (or op: moves it to the first layer with that op), note, tabs (paths; null removes them), geometry, rotation (degrees, about its own centre) or (text only) font. The old fill: true is still accepted and means op engrave.
+Change an item's name, layer (or op: moves it to the first layer with that op), note, tabs (paths; null removes them), geometry, rotation (degrees, about its own centre) or (text only) font. ids instead of id gives several items the same changes in one call (one undo step), e.g. tabs on every cut part of a sheet. The old fill: true is still accepted and means op engrave.
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `id` | integer | yes |  |
+| `id` | integer |  |  |
+| `ids` | integer[] |  | Or several items, all given the same changes (e.g. tabs on every part of a sheet). |
 | `name` | string |  |  |
 | `layer` | integer |  | Move it to this layer (see list_layers); wins over op. |
 | `op` | [Op](#type-op) |  | Move it to the first layer with this op (made if there is none). |

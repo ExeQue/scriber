@@ -79,6 +79,9 @@ pub struct Solid {
     pub edges: Vec<[V3; 2]>,
     /// Scored lines on the top face.
     pub scores: Vec<[V3; 2]>,
+    /// The sheet's normal (local +Z): faces across it are the top and bottom, faces along it the
+    /// cut walls.
+    pub up: V3,
 }
 
 /// See `State::solid_key`.
@@ -102,6 +105,7 @@ impl Solid {
                 .iter()
                 .map(|l| l.each_ref().map(place))
                 .collect(),
+            up: mul(&m, self.up),
         }
     }
 }
@@ -180,12 +184,12 @@ struct Split<'a> {
 }
 
 fn split<'a>(s: &'a State, part: &Part) -> Split<'a> {
-    let items: Vec<&Item> = part
+    let all: Vec<&Item> = part
         .items
         .iter()
         .filter_map(|id| s.items.iter().find(|i| i.id == *id))
-        .filter(|i| s.visible(i))
         .collect();
+    let items: Vec<&Item> = all.iter().copied().filter(|i| s.visible(i)).collect();
     let solid = |i: &&Item| i.shape.has_area() && !matches!(i.shape, Shape::Image { .. });
     let mut cut: Vec<&Item> = items
         .iter()
@@ -203,8 +207,8 @@ fn split<'a>(s: &'a State, part: &Part) -> Split<'a> {
     }
     if cut.is_empty() {
         // Shapes that are never lasered still make a part: bought parts such as a dowel (a circle
-        // on the No output layer, as thick as the dowel is long).
-        cut = items.iter().copied().filter(solid).collect();
+        // on the No output layer or a hidden one, as thick as the dowel is long).
+        cut = all.iter().copied().filter(solid).collect();
     }
     let rest = items
         .iter()
@@ -305,6 +309,7 @@ impl State {
         let sp = split(self, part);
         let mut out = Solid {
             part: part.id,
+            up: [0.0, 0.0, 1.0],
             ..Solid::default()
         };
         let Some([bx, by, _, bh]) = outline_bbox(self, part) else {
@@ -538,6 +543,13 @@ mod tests {
             "an open line has no area"
         );
         assert!(d.add_part("ghost", vec![999], &lib).is_err());
+        // A part only for 3D (a dowel) sits on a hidden layer, so it is never lasered.
+        let hidden = d.add_layer("3D only", Op::Cut);
+        d.s.layer_mut(hidden).unwrap().visible = false;
+        let dowel = d.add_to(hidden, "dowel", Shape::path(Contour::circle(100.0, 100.0, 4.0)));
+        let pd = d.add_part("dowel", vec![dowel], &lib).unwrap();
+        assert!(!d.s.local_solid(d.s.part(pd).unwrap(), &lib).faces.is_empty());
+        d.delete_parts(&[pd]);
         let pa = d.add_part("a", vec![a], &lib).unwrap();
         let pb = d.add_part("b", vec![b], &lib).unwrap();
         assert_eq!(

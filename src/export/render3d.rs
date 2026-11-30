@@ -3,7 +3,7 @@
 //! it needs no graphics card. Faces are shaded flat; outline edges, engraving and scored lines are
 //! drawn on top, a grid lies on the floor (z = 0).
 
-use crate::library::Library;
+use crate::library::{Category, Library};
 use crate::model::State;
 use crate::model::assembly::{Solid, SolidKey, V3};
 use crate::model::preview::{colour_palette, sheet_palette};
@@ -201,6 +201,8 @@ impl Projector {
 #[derive(Clone, Copy, Debug)]
 pub struct Colours {
     pub face: [u8; 3],
+    /// The cut walls: charred on wood, else the face colour.
+    pub wall: [u8; 3],
     pub edge: [u8; 3],
     pub burn: [u8; 3],
     pub score: [u8; 3],
@@ -307,6 +309,8 @@ impl Scene {
     /// Follow the document: rebuild the parts whose shape changed, place them all again.
     pub fn update(&mut self, s: &State, lib: &Library) {
         let material = s.material.as_deref().and_then(|id| lib.material(id));
+        // The laser chars the walls it cuts through wood; acrylic, metal and the like stay clean.
+        let chars = material.is_some_and(|m| matches!(m.category, Category::Wood | Category::Plywood));
         self.local.retain(|id, _| s.part(*id).is_some());
         let mut parts = Vec::with_capacity(s.parts.len());
         for p in &s.parts {
@@ -322,10 +326,12 @@ impl Scene {
                 .filter(|_| p.color.is_none())
                 .unwrap_or(pal.burn);
             let edge = pal.sheet.map(|v| (v as f64 * 0.35) as u8);
+            let wall = if chars { burn } else { pal.sheet };
             parts.push((
                 self.local[&p.id].1.placed(p),
                 Colours {
                     face: pal.sheet,
+                    wall,
                     edge,
                     burn,
                     score: pal.score,
@@ -392,8 +398,13 @@ impl Scene {
                 .flatten()
                 .for_each(shift);
         }
-        out.bounds = out
-            .parts
+        out.bounds = out.drawn_bounds().or(self.bounds);
+        out
+    }
+
+    /// The box around what is drawn of the parts (after a section, what is left).
+    fn drawn_bounds(&self) -> Option<[V3; 2]> {
+        self.parts
             .iter()
             .filter_map(|(s, _)| solid_bounds(s))
             .reduce(|a, b| {
@@ -402,8 +413,6 @@ impl Scene {
                     [0, 1, 2].map(|k| a[1][k].max(b[1][k])),
                 ]
             })
-            .or(self.bounds);
-        out
     }
 
     /// A copy cut open: everything with coordinate `axis` (0 = x, 1 = y, 2 = z) beyond `at` taken
@@ -603,6 +612,7 @@ pub fn render(
         };
         for tri in &solid.faces {
             let mut n = norm(cross(sub(tri[1], tri[0]), sub(tri[2], tri[0])));
+            let base = if dot(n, solid.up).abs() < 0.5 { c.wall } else { c.face };
             let light = if look.shaded {
                 // The side of the face we see.
                 if dot(n, fwd) > 0.0 {
@@ -614,7 +624,7 @@ pub fn render(
             } else {
                 0.55 + 0.33 * dot(n, key).abs() + 0.17 * dot(n, fwd).abs()
             };
-            let rgb = tint(c.face, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
+            let rgb = tint(base, 0.3).map(|v| (v as f64 * light).min(255.0) as u8);
             r.triangle(&pr, tri, rgb, solid.part, 0.0);
         }
         for tri in &solid.marks {
@@ -1007,18 +1017,20 @@ pub fn png(s: &State, lib: &Library, shot: &Shot) -> anyhow::Result<Vec<u8>> {
     if shot.explode != 0.0 {
         scene = scene.exploded(shot.explode);
     }
-    // The camera fits the whole assembly, so a section keeps the same framing as without it.
+    let mut fit = scene.bounds;
+    if let Some((axis, at, above)) = shot.section {
+        scene = scene.sectioned(axis, at, above);
+        // The camera fits what is left, so a section is a close-up of that part.
+        fit = scene.drawn_bounds().or(fit);
+    }
     let cam = Camera::fit(
-        scene.bounds,
+        fit,
         shot.yaw,
         shot.pitch,
         w as f64,
         h as f64,
         shot.ortho,
     );
-    if let Some((axis, at, above)) = shot.section {
-        scene = scene.sectioned(axis, at, above);
-    }
     let look = Look {
         labels: shot.labels,
         shaded: shot.shaded,
@@ -1175,6 +1187,65 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn cut_walls_are_charred_on_wood_only() {
+        use crate::library::Material;
+        // The plate made 40 mm thick, seen from the front: its front wall fills the middle.
+        let wall = |category: Category| {
+            let (mut d, id) = panel_doc();
+            let mut lib = Library::default();
+            lib.put_material(Material {
+                id: "m".into(),
+                name: "m".into(),
+                category,
+                thickness: 3.0,
+                notes: String::new(),
+                source: String::new(),
+                color: Some([220, 180, 130]),
+                burn_colour: None,
+                settings: vec![],
+            });
+            d.s.material = Some("m".into());
+            d.s.part_mut(id).unwrap().thickness = Some(40.0);
+            let scene = Scene::new(&d.s, &lib);
+            let cam = Camera::fit(scene.bounds, 0.0, 5.0, 200.0, 200.0, true);
+            let f = render(&scene, &cam, 200, 200, 1, &[], &Look::default());
+            let i = 100 * 200 + 100;
+            assert_eq!(f.ids[i], id);
+            f.rgba[i * 4..][..3].iter().map(|v| *v as u32).sum::<u32>()
+        };
+        let (wood, mdf, acrylic) = (wall(Category::Wood), wall(Category::Plywood), wall(Category::Acrylic));
+        assert!(wood * 2 < acrylic, "{wood} {acrylic}");
+        assert_eq!(wood, mdf);
+    }
+
+    #[test]
+    fn a_section_frames_what_is_left() {
+        let (mut d, id) = panel_doc();
+        let lib = Library::default();
+        // A second plate far away: the whole assembly is wide, the first plate small in it.
+        let items = d.s.part(id).unwrap().items.clone();
+        let far = d.add_part("far", items, &lib).unwrap();
+        d.s.part_mut(far).unwrap().position = [1000.0, 0.0, 0.0];
+        let cover = |section| {
+            let shot = Shot {
+                yaw: 0.0,
+                pitch: 90.0,
+                ortho: true,
+                size: [100, 100],
+                section,
+                floor: false,
+                ..Shot::default()
+            };
+            let png = png(&d.s, &lib, &shot).unwrap();
+            let img = image::load_from_memory(&png).unwrap().to_rgb8();
+            let bg = image::Rgb(Look::default().background);
+            img.pixels().filter(|p| **p != bg).count()
+        };
+        let (whole, cut) = (cover(None), cover(Some((0, 100.0, false))));
+        assert!(cut > whole * 4, "{whole} {cut}");
     }
 
     #[test]

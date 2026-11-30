@@ -230,7 +230,10 @@ pub struct AddItems {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct UpdateItem {
-    pub id: u64,
+    pub id: Option<u64>,
+    /// Or several items, all given the same changes (e.g. tabs on every part of a sheet).
+    #[serde(default)]
+    pub ids: Vec<u64>,
     pub name: Option<String>,
     /// Move it to this layer (see list_layers); wins over op.
     pub layer: Option<u64>,
@@ -354,7 +357,10 @@ pub struct ImportSvg {
     /// Extra factor on the file's own size; 1.333 (96/72) for 72 DPI files. Default 1.
     pub scale: Option<f64>,
     /// Largest distance in mm between a curve and the arcs that replace it. Default 0.01.
-    pub tolerance: Option<f64>,    #[serde(flatten)]
+    pub tolerance: Option<f64>,
+    /// Tabs (as in add_items) for every cut path it brings in, e.g. on a sheet of parts.
+    pub tabs: Option<Tabs>,
+    #[serde(flatten)]
     pub detail: Detail,
 }
 
@@ -709,20 +715,27 @@ impl Server {
         })
     }
 
-    #[tool(description = "Change an item's name, layer (or op: moves it to the first layer with that op), note, tabs (paths; null removes them), geometry, rotation (degrees, about its own centre) or (text only) font. The old fill: true is still accepted and means op engrave.")]
+    #[tool(description = "Change an item's name, layer (or op: moves it to the first layer with that op), note, tabs (paths; null removes them), geometry, rotation (degrees, about its own centre) or (text only) font. ids instead of id gives several items the same changes in one call (one undo step), e.g. tabs on every cut part of a sheet. The old fill: true is still accepted and means op engrave.")]
     fn update_item(&self, Parameters(p): Parameters<UpdateItem>) -> ToolResult {
+        let targets: Vec<u64> = p.id.into_iter().chain(p.ids.iter().copied()).collect();
+        if targets.is_empty() {
+            return fail("give id or ids");
+        }
         if let Some(e) = p.shape.as_ref().and_then(ShapeInput::input_error).or_else(|| p.font.as_deref().and_then(text::font_error)) {
             return fail(e);
         }
-        let (is_text, is_path) = self.doc.lock().item(p.id).map_or((false, false), |i| (matches!(i.shape, Shape::Text { .. }), matches!(i.shape, Shape::Path { .. })));
-        let to_path = p.shape.as_ref().map_or(is_path, ShapeInput::is_path);
-        if let Some(e) = p.tabs.as_ref().and_then(|t| tabs_error(t.as_ref(), to_path)) {
-            return fail(e);
+        for id in &targets {
+            let (is_text, is_path) = self.doc.lock().item(*id).map_or((false, false), |i| (matches!(i.shape, Shape::Text { .. }), matches!(i.shape, Shape::Path { .. })));
+            let to_path = p.shape.as_ref().map_or(is_path, ShapeInput::is_path);
+            if let Some(e) = p.tabs.as_ref().and_then(|t| tabs_error(t.as_ref(), to_path)) {
+                return fail(if targets.len() > 1 { format!("item {id}: {e}") } else { e });
+            }
+            if p.font.is_some() && !is_text && !matches!(p.shape, Some(ShapeInput::Text { .. })) {
+                return fail("font only applies to text items");
+            }
         }
-        if p.font.is_some() && !is_text && !matches!(p.shape, Some(ShapeInput::Text { .. })) {
-            return fail("font only applies to text items");
-        }
-        self.edit_ids(&[p.id], |d, _| {
+        let shape = p.shape.map(|s| s.build().1);
+        self.edit_ids(&targets, |d, ids| {
             let op = if p.fill == Some(true) { Some(Op::Engrave) } else { p.op };
             let layer = match (p.layer, op) {
                 (Some(l), _) if d.s.layer(l).is_none() => return fail(format!("no layer with id {l}; see list_layers")),
@@ -730,32 +743,34 @@ impl Server {
                 (None, Some(op)) => Some(d.layer_for(op)),
                 (None, None) => None,
             };
-            let item = d.item_mut(p.id).unwrap();
-            if let Some(n) = p.name {
-                item.name = n;
-            }
-            if let Some(l) = layer {
-                item.layer = l;
-            }
-            if let Some(n) = p.note {
-                item.note = n;
-            }
-            if let Some(s) = p.shape {
-                item.shape = s.build().1;
-                item.rotation = turn::own_rotation(&item.shape);
-            }
-            if let (Some(f), Shape::Text { font, .. }) = (p.font, &mut item.shape) {
-                *font = f;
-            }
-            if let Some(t) = p.tabs {
-                item.tabs = t;
+            for id in &ids {
+                let item = d.item_mut(*id).unwrap();
+                if let Some(n) = &p.name {
+                    item.name = n.clone();
+                }
+                if let Some(l) = layer {
+                    item.layer = l;
+                }
+                if let Some(n) = &p.note {
+                    item.note = n.clone();
+                }
+                if let Some(s) = &shape {
+                    item.shape = s.clone();
+                    item.rotation = turn::own_rotation(&item.shape);
+                }
+                if let (Some(f), Shape::Text { font, .. }) = (&p.font, &mut item.shape) {
+                    *font = f.clone();
+                }
+                if let Some(t) = &p.tabs {
+                    item.tabs = *t;
+                }
             }
             if let Some(a) = p.rotation
-                && let Err(e) = d.set_rotation(&[p.id], a)
+                && let Err(e) = d.set_rotation(&ids, a)
             {
                 return fail(e);
             }
-            ok(changed(d, &[p.id], p.detail.verbose))
+            ok(changed(d, &ids, p.detail.verbose))
         })
     }
 
@@ -1080,7 +1095,7 @@ impl Server {
         })
     }
 
-    #[tool(description = "Import an SVG file (path) or SVG text/base64 (data). Each path becomes an item (subpaths stay one compound path), curves become arcs, text becomes outlines and raster images greyscale images. Stroke colour sets the op: red = cut, blue = score, black/dark = engrave, grey or green = no_output, other colours = cut. A fill on a closed path means engrave the area, except a grey or green fill (no_output); a path with both a fill and a stroke becomes two items (the fill's op, then the stroke's) unless both give the same op. A path with neither fill nor stroke (or a fully transparent fill) comes in as no_output, handy as a boolean cutter. Each item goes on the current layer when that has its op, else on the first layer with it. Units in the file (mm, cm, in) are honoured; plain numbers are px at 96 per inch. Returns ids and items (compact, verbose: true for geometry), each with svg_id (the element's id, empty when it has none) and element (index of the SVG path/image in document order; one element can give two items).")]
+    #[tool(description = "Import an SVG file (path) or SVG text/base64 (data). Each path becomes an item (subpaths stay one compound path), curves become arcs, text becomes outlines and raster images greyscale images. Stroke colour sets the op: red = cut, blue = score, black/dark = engrave, grey or green = no_output, other colours = cut. A fill on a closed path means engrave the area, except a grey or green fill (no_output); a path with both a fill and a stroke becomes two items (the fill's op, then the stroke's) unless both give the same op. A path with neither fill nor stroke (or a fully transparent fill) comes in as no_output, handy as a boolean cutter. Each item goes on the current layer when that has its op, else on the first layer with it. Units in the file (mm, cm, in) are honoured; plain numbers are px at 96 per inch. tabs gives every cut path the same tabs. Returns ids and items (compact, verbose: true for geometry), each with svg_id (the element's id, empty when it has none) and element (index of the SVG path/image in document order; one element can give two items).")]
     fn import_svg(&self, Parameters(p): Parameters<ImportSvg>) -> ToolResult {
         let bytes = match (&p.path, &p.data) {
             (Some(path), _) => std::fs::read(path).map_err(|e| format!("cannot read {path}: {e}")),
@@ -1101,12 +1116,21 @@ impl Server {
             tolerance: p.tolerance.unwrap_or(defaults.tolerance),
             dir: p.path.as_deref().and_then(|f| PathBuf::from(f).parent().map(PathBuf::from)),
         };
+        if let Some(e) = p.tabs.as_ref().and_then(Tabs::error) {
+            return fail(e);
+        }
         self.with(|d| {
             let before = d.s.clone();
             match d.import_svg_sources(&bytes, &opts) {
                 Ok(new) => {
                     d.push_undo(before);
                     let ids: Vec<u64> = new.iter().map(|(id, _)| *id).collect();
+                    if let Some(t) = &p.tabs {
+                        let cut: Vec<u64> = ids.iter().copied().filter(|id| d.item(*id).is_some_and(|i| matches!(i.shape, Shape::Path { .. }) && d.s.effective_op(i) == Op::Cut)).collect();
+                        for id in cut {
+                            d.item_mut(id).unwrap().tabs = Some(*t);
+                        }
+                    }
                     let items: Vec<Value> = new
                         .iter()
                         .map(|(id, src)| {

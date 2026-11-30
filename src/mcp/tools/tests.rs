@@ -225,4 +225,23 @@ fn tabs_are_set_changed_and_removed() {
     assert!(doc.lock().item(id).unwrap().tabs.is_some(), "a missing tabs field leaves them");
     reply(s.update_item(args(json!({"id": id, "tabs": null}))));
     assert!(doc.lock().item(id).unwrap().tabs.is_none());
+
+    // Many items at once, as one undo step.
+    let more = squares(&s, 3);
+    let two = Tabs { size: 0.2, place: crate::model::TabPlace::Count { count: 2 } };
+    reply(s.update_item(args(json!({"ids": more, "tabs": {"size": 0.2, "mode": "count", "count": 2}}))));
+    assert!(more.iter().all(|i| doc.lock().item(*i).unwrap().tabs == Some(two)));
+    reply(s.undo());
+    assert!(more.iter().all(|i| doc.lock().item(*i).unwrap().tabs.is_none()));
+    assert!(error(s.update_item(args(json!({"name": "x"})))).contains("id or ids"));
+
+    // An imported sheet gets tabs on its cut paths only.
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm" viewBox="0 0 100 50">
+        <rect x="0" y="0" width="40" height="40" fill="none" stroke="red"/>
+        <rect x="50" y="0" width="40" height="40" fill="none" stroke="red"/>
+        <rect x="5" y="5" width="10" height="10" fill="#000"/>
+    </svg>"##;
+    let out = reply(s.import_svg(args(json!({"data": svg, "tabs": {"size": 0.2, "mode": "count", "count": 2}}))));
+    let tabs: Vec<bool> = out["items"].as_array().unwrap().iter().map(|i| i["tabs"].is_object()).collect();
+    assert_eq!(tabs, [true, true, false]);
 }

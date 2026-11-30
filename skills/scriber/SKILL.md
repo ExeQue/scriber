@@ -115,7 +115,8 @@ To follow a review:
    Tabs: give cut paths `tabs` in `add_items` or `update_item` (e.g. `{"size": 0.2, "mode":
    "distance", "distance": 20}` = a 0.2 mm uncut piece every 20 mm, or `"mode": "count", "count": 2`;
    `null` in `update_item` removes them) so parts stay in the sheet and are not blown under the
-   laser. They go into the `.xs` export; SVG and DXF draw the full line.
+   laser. A whole sheet in one call: `update_item` with `ids`, or `tabs` on `import_svg` (every cut
+   path it brings in). They go into the `.xs` export; SVG and DXF draw the full line.
 4. Run `preflight_check` and fix what it reports (open shapes set to cut, double lines, shapes
    outside the material, details smaller than the beam, ops without settings).
 5. Look at `export_png` with `preview: true`: it shows what the laser makes (burned areas, cut-out
@@ -187,8 +188,10 @@ before cutting. The drawing stays the source: a part refers to items, and editin
   joints too long, two panels in one place), `contacts`, `floating`, below the floor,
   mates that do not hold. `measure_faces` gives the angle and distance between two faces.
   `export_3d_png` with `labels: true` (ids and names on parts), `clashes: true` (interference in
-  red), `explode: 0.5`, `section: {axis: "x", at: 50}` (cut open to see inside, e.g. a tab in its slot).
-- **Bought parts** (a dowel, a rod): draw the cross-section on a no_output layer (a Ø8 circle) and
+  red), `explode: 0.5`, `section: {axis: "x", at: 50}` (cut open to see inside, e.g. a tab in its slot; the picture
+  is framed on what is left, so `{axis: "z", at: 80}` is a close-up of the bottom 80 mm). Wood and
+  plywood/MDF parts show charred cut walls, as they come off the laser.
+- **Bought parts** (a dowel, a rod): draw the cross-section on a no_output or hidden layer (a Ø8 circle) and
   `add_part` it with `thickness` = its length; it is never lasered but shows in 3D and takes mates.
 - **Instruction pictures**: `export_3d_png` with `shaded: true` (sun, shadows, floor), `floor: false`,
   `ghost: [ids]` with a ghost opacity (fade parts in one picture); a part's own `opacity` is set with
