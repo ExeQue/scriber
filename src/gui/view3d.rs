@@ -628,7 +628,11 @@ impl App {
             // A soft white: pure white glares next to the parts.
             ([242, 241, 237], [222, 221, 216])
         } else {
-            (rgb(theme.canvas), rgb(theme.canvas.lerp_to_gamma(theme.text, 0.15)))
+            // A near-black canvas (dark themes) swallows the parts' shadows and edges: a dark grey.
+            let c = theme.canvas;
+            let dark = (c.r() as u32 + c.g() as u32 + c.b() as u32) < 3 * 50;
+            let bg = if dark { c.lerp_to_gamma(Color32::from_rgb(64, 64, 68), 0.7) } else { c };
+            (rgb(bg), rgb(bg.lerp_to_gamma(theme.text, 0.15)))
         };
         let look = Look {
             background,
