@@ -108,8 +108,8 @@ fn other_software(ui: &mut egui::Ui, m: &mut Machine) {
 /// One table row per laser module.
 fn lasers(ui: &mut egui::Ui, m: &mut Machine, index: usize, confirm: &mut Option<Confirm>) {
     let mut remove = None;
-    // The name takes what the other columns leave (about 330 pt with their spacing), up to 240.
-    let name_width = (ui.available_width() - 340.0).clamp(80.0, 240.0);
+    // The name takes what the other columns leave (about 350 pt with their spacing), up to 240.
+    let name_width = (ui.available_width() - 360.0).clamp(64.0, 240.0);
     egui::Grid::new("lasers").num_columns(4 + Operation::ALL.len()).min_col_width(0.0).striped(true).spacing([10.0, 8.0]).show(ui, |ui| {
         for title in ["Name", "Type", "Power"] {
             column_title(ui, title);
@@ -128,7 +128,7 @@ fn lasers(ui: &mut egui::Ui, m: &mut Machine, index: usize, confirm: &mut Option
                     ui.selectable_value(&mut l.kind, k, k.label());
                 }
             });
-            ui.add(DragValue::new(&mut l.power_w).range(0.1..=500.0).suffix(" W"));
+            ui.add_sized([60.0, ui.spacing().interact_size.y], DragValue::new(&mut l.power_w).range(0.1..=500.0).suffix(" W"));
             for op in Operation::ALL {
                 let mut on = l.ops.contains(&op);
                 if ui.vertical_centered(|ui| ui.add(Checkbox::without_text(&mut on))).inner.changed() {

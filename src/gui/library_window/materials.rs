@@ -292,17 +292,23 @@ fn machine_picker(ui: &mut egui::Ui, view: &mut SettingsView, machines: &[Machin
     });
 }
 
+/// The width of a number field in the profile table.
+const NUMBER: f32 = 64.0;
+
 /// One profile's grid cells. Engrave line spacing is stored in mm but shown as lines per cm.
 fn setting_row(ui: &mut egui::Ui, i: usize, s: &mut Setting, first: bool) {
     let hint = if first { "Default" } else { "Name" };
     ui.add(egui::TextEdit::singleline(&mut s.name).id_salt(("name", i)).hint_text(hint).desired_width(140.0).min_size(egui::vec2(140.0, 0.0))).on_hover_text("e.g. Light, Dark, Photo. The first one is the default; layers can choose another.");
-    ui.add(DragValue::new(&mut s.power).range(0.0..=100.0).suffix(" %"));
-    ui.add(DragValue::new(&mut s.speed).range(0.1..=2000.0).suffix(" mm/s"));
-    ui.add(DragValue::new(&mut s.passes).range(1..=50).suffix("×"));
+    // Fixed widths, so the columns line up and a suffix is never cut off (a grid cell only offers
+    // last frame's column width).
+    let h = ui.spacing().interact_size.y;
+    ui.add_sized([NUMBER, h], DragValue::new(&mut s.power).range(0.0..=100.0).suffix(" %"));
+    ui.add_sized([NUMBER + 16.0, h], DragValue::new(&mut s.speed).range(0.1..=2000.0).suffix(" mm/s"));
+    ui.add_sized([NUMBER, h], DragValue::new(&mut s.passes).range(1..=50).suffix("×"));
     if s.operation == Operation::Engrave {
         let interval = s.line_interval.get_or_insert(0.1);
         let mut per_cm = 10.0 / *interval;
-        if ui.add(DragValue::new(&mut per_cm).range(5.0..=500.0).speed(1.0).max_decimals(1)).on_hover_text(LINES_HELP).changed() {
+        if ui.add_sized([NUMBER, h], DragValue::new(&mut per_cm).range(5.0..=500.0).speed(1.0).max_decimals(1)).on_hover_text(LINES_HELP).changed() {
             *interval = 10.0 / per_cm;
         }
         ui.vertical_centered(|ui| ui.add(Checkbox::without_text(s.bidirectional.get_or_insert(false))))
@@ -319,7 +325,7 @@ fn preview_opacity(ui: &mut egui::Ui, o: &mut Option<f64>) {
     ui.horizontal(|ui| {
         if let Some(v) = o {
             let mut pct = *v * 100.0;
-            if ui.add(DragValue::new(&mut pct).range(0.0..=100.0).suffix(" %")).on_hover_text("How dark the burn looks in the laser preview").changed() {
+            if ui.add_sized([NUMBER, ui.spacing().interact_size.y], DragValue::new(&mut pct).range(0.0..=100.0).suffix(" %")).on_hover_text("How dark the burn looks in the laser preview").changed() {
                 *v = pct / 100.0;
             }
             if ui.small_button("Auto").on_hover_text("Work it out from power, speed, passes and lines per cm").clicked() {
