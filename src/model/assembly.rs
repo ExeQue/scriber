@@ -229,18 +229,31 @@ fn split<'a>(s: &'a State, part: &Part) -> Split<'a> {
     }
 }
 
+/// An item's closed contours.
+fn closed(i: &Item) -> Vec<geom::Contour> {
+    i.shape.laser_contours().iter().filter(|c| c.closed).cloned().collect()
+}
+
 /// Closed outlines of items as point loops (the repeated end point dropped).
 fn loops(items: &[&Item]) -> Vec<Vec<Point>> {
-    items
-        .iter()
-        .flat_map(|i| {
-            i.shape
-                .laser_contours()
-                .iter()
-                .filter(|c| c.closed)
-                .map(|c| c.flatten(TOL))
-                .collect::<Vec<_>>()
-        })
+    flat_loops(items.iter().flat_map(|i| closed(i)))
+}
+
+/// The engraved areas that lie on the material: the engraved items together, cut by the body's
+/// outline and holes.
+fn marks(engrave: &[&Item], body: &[&Item]) -> Vec<Vec<Point>> {
+    if engrave.is_empty() {
+        return Vec::new();
+    }
+    use super::ops::{BoolOp, boolean};
+    let engraved = boolean(BoolOp::Union, &engrave.iter().map(|i| closed(i)).collect::<Vec<_>>());
+    let body = body.iter().flat_map(|i| closed(i)).collect();
+    flat_loops(boolean(BoolOp::Intersection, &[engraved, body]).into_iter())
+}
+
+fn flat_loops(contours: impl Iterator<Item = geom::Contour>) -> Vec<Vec<Point>> {
+    contours
+        .map(|c| c.flatten(TOL))
         .map(|mut l| {
             if l.len() > 1 && l.first() == l.last() {
                 l.pop();
@@ -341,8 +354,9 @@ impl State {
                 }
             }
         }
-        // Marks sit on the top face; the renderer draws them in front of it.
-        if let Some((v, idx)) = geom::tessellate(&loops(&sp.engrave)) {
+        // Marks sit on the top face; the renderer draws them in front of it. Only where there is
+        // material: a hole cut through an engraved area stays open.
+        if let Some((v, idx)) = geom::tessellate(&marks(&sp.engrave, &sp.body)) {
             for tri in idx.chunks(3) {
                 let p = |k: usize| [v[tri[k] as usize][0] as f64, v[tri[k] as usize][1] as f64];
                 out.marks
@@ -493,7 +507,13 @@ mod tests {
             Op::Engrave,
             Shape::path(Contour::rect(35.0, 25.0, 5.0, 5.0, 0.0)),
         );
-        let id = d.add_part("side", vec![plate, hole, logo], &lib).unwrap();
+        // An engraved band partly over the hole: the hole stays open (80 of its 200 mm²).
+        let band = d.add(
+            "band",
+            Op::Engrave,
+            Shape::path(Contour::rect(12.0, 28.0, 20.0, 10.0, 0.0)),
+        );
+        let id = d.add_part("side", vec![plate, hole, logo, band], &lib).unwrap();
         let part = d.s.part(id).unwrap().clone();
         assert_eq!(d.s.part_thickness(&part, &lib), DEFAULT_THICKNESS);
         let solid = d.s.local_solid(&part, &lib).placed(&part);
@@ -501,7 +521,8 @@ mod tests {
         let area: f64 = solid.faces.iter().map(tri_area).sum();
         let walls = (140.0 + 40.0) * 3.0;
         assert!((area - (2.0 * 1100.0 + walls)).abs() < 1e-6, "{area}");
-        assert!((solid.marks.iter().map(tri_area).sum::<f64>() - 25.0).abs() < 1e-6);
+        let marks: f64 = solid.marks.iter().map(tri_area).sum();
+        assert!((marks - (25.0 + 120.0)).abs() < 1e-6, "{marks}");
         // The 2D top-left corner (10, 20) is local (0, 30): y flips, origin bottom-left.
         assert_eq!(
             d.s.part_bounds(&part, &lib).unwrap(),
