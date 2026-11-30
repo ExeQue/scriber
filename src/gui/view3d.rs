@@ -60,6 +60,9 @@ pub(super) struct View3d {
     explode_anim: Option<(f64, f64, f64)>,
     /// The part the context menu is for (None: the menu for the view).
     menu_part: Option<u64>,
+    /// The view's size (points) and look last drawn, for saving a picture of it.
+    size: [f64; 2],
+    look: Look,
     pub section: Option<(usize, f64, bool)>,
     /// Picking the faces of a new mate.
     pub mating: Option<Mating>,
@@ -95,6 +98,7 @@ enum ViewToggle {
     Labels,
     Explode,
     Clashes,
+    Picture,
 }
 
 /// A button pressed in the parts panel, run after it is drawn.
@@ -130,10 +134,26 @@ enum Drag {
     },
 }
 
+/// Pictures saved from the view are this many times its size.
+const PICTURE_SCALE: f64 = 2.0;
+
 /// How long an explode takes to glide out or in.
 const EXPLODE_SECONDS: f64 = 0.6;
 
 impl View3d {
+    /// What the view shows, as a PNG twice its size, without the selection's tint.
+    pub fn picture(&self) -> anyhow::Result<Vec<u8>> {
+        let [w, h] = self
+            .size
+            .map(|v| (v * PICTURE_SCALE).round().max(16.0) as usize);
+        let f = render(&self.shown, &self.cam, w, h, 2, &[], &self.look);
+        let img = image::RgbaImage::from_raw(w as u32, h as u32, f.rgba)
+            .ok_or_else(|| anyhow::anyhow!("bad image size"))?;
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, image::ImageFormat::Png)?;
+        Ok(out.into_inner())
+    }
+
     /// Glide to an explode of `to` (0 = assembled).
     pub fn explode_to(&mut self, to: f64, now: f64) {
         self.explode_anim = Some((self.explode, to, now));
@@ -169,6 +189,8 @@ impl View3d {
             explode: 0.0,
             explode_anim: None,
             menu_part: None,
+            size: [800.0, 600.0],
+            look: Look::default(),
             section: None,
             mating: None,
             broken: String::new(),
@@ -290,6 +312,7 @@ impl App {
             (v.shown, v.shown_key) = (shown, shown_key);
         }
         let (w, h) = (rect.width() as f64, rect.height() as f64);
+        v.size = [w, h];
         if v.auto_fit {
             v.cam = Camera::fit(v.scene.bounds, v.cam.yaw, v.cam.pitch, w, h, v.cam.ortho);
         }
@@ -515,6 +538,7 @@ impl App {
             shaded: v.shaded,
             floor: v.floor,
         };
+        v.look = look;
         let cam_key = [
             v.cam.target[0],
             v.cam.target[1],
@@ -667,6 +691,7 @@ impl App {
                     (v.labels, "Labels", ViewToggle::Labels),
                     (v.explode > 0.0, "Explode", ViewToggle::Explode),
                     (v.clashes, "Interference", ViewToggle::Clashes),
+                    (false, "Save picture…", ViewToggle::Picture),
                 ] {
                     let text = if on {
                         format!("✔ {label}")
@@ -776,6 +801,7 @@ impl App {
             Some(PartAction::Use2d) | None => {}
         }
         let now = response.ctx.input(|i| i.time);
+        let mut save_picture = false;
         if let (Some(what), Some(v)) = (view, self.three_d.as_mut()) {
             match what {
                 ViewToggle::Fit => v.fit(),
@@ -787,7 +813,11 @@ impl App {
                     v.explode_to(to, now);
                 }
                 ViewToggle::Clashes => v.clashes = !v.clashes,
+                ViewToggle::Picture => save_picture = true,
             }
+        }
+        if save_picture {
+            self.export_3d_png(&response.ctx);
         }
     }
 

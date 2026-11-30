@@ -67,6 +67,7 @@ enum Want {
     ImportXs,
     ExportSvg(u64),
     ExportStl(u64),
+    Export3dPng,
     ExportDxf(u64),
     ExportPng(u64),
     ExportXs(u64),
@@ -399,6 +400,7 @@ impl App {
             Want::ExportDxf(id) => self.export_dxf_to(id, &path),
             Want::ExportSvg(id) => self.export_svg_to(id, &path),
             Want::ExportStl(id) => self.export_stl_to(id, &path),
+            Want::Export3dPng => self.export_3d_png_to(&path),
             Want::ExportPng(id) => self.export_png_to(id, &path),
             Want::ExportXs(id) => self.export_xs_to(id, &path),
         }
@@ -507,6 +509,18 @@ impl App {
         let Some(doc) = self.ws.get(id) else { return };
         let out = export::stl::stl(&doc.lock().s, &crate::library::get().clone(), &[]);
         self.message = match out.and_then(|b| Ok(std::fs::write(path, b)?)) {
+            Ok(()) => format!("Exported {}", path.display()),
+            Err(e) => format!("Export failed: {e}"),
+        };
+    }
+
+    pub(super) fn export_3d_png(&mut self, ctx: &egui::Context) {
+        self.dialog.save(ctx, Want::Export3dPng, rfd::FileDialog::new().add_filter("PNG", &["png"]).set_file_name("assembly.png"));
+    }
+
+    fn export_3d_png_to(&mut self, path: &Path) {
+        let Some(png) = self.three_d.as_ref().map(|v| v.picture()) else { return };
+        self.message = match png.and_then(|b| Ok(std::fs::write(path, b)?)) {
             Ok(()) => format!("Exported {}", path.display()),
             Err(e) => format!("Export failed: {e}"),
         };

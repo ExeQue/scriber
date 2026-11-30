@@ -115,6 +115,9 @@ or remove it with ✕ (the parts stay where they are). <kbd>Esc</kbd> cancels pi
   and leave the new one solid, step by step. See-through parts cast no shadow.
 - **Explode** glides the parts apart and back together; set how far under **Show** in the panel.
 
+**Export PNG** (3D tab, **Inspect**, or right-click empty space ▸ **Save picture…**) saves the view
+as you see it, at twice its size and without the selection's colour.
+
 Agents make the same pictures with `export_3d_png` (`shaded`, `floor`, and `ghost` with
 `ghost_opacity` to fade parts in one picture without changing them).
 

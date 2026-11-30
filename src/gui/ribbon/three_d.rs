@@ -201,6 +201,9 @@ impl App {
                     if self.small(ui, false, Icon::Glyph("⇩"), "Export STL", "Save the assembly as an STL file (mm) for 3D printing or another CAD program") {
                         self.export_stl(ui.ctx());
                     }
+                    if self.small(ui, false, Icon::Glyph(crate::gui::lucide::FOLDER_OUTPUT), "Export PNG", "Save a picture of the view as you see it (twice its size): shaded, see-through parts, exploded and all") {
+                        self.export_3d_png(ui.ctx());
+                    }
                 });
             });
         });
