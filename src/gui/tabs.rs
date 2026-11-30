@@ -138,11 +138,11 @@ impl App {
                         .inner_margin(egui::Margin::symmetric(8, 3))
                         .corner_radius(egui::CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 })
                         .fill(if active { ui.visuals().extreme_bg_color } else { ui.visuals().faint_bg_color })
-                        .stroke(if active { Stroke::new(1.0, ui.visuals().widgets.active.bg_stroke.color) } else { Stroke::NONE });
+                        .stroke(if active { Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color) } else { Stroke::NONE });
                     frame.show(ui, |ui| {
                         ui.horizontal(|ui| {
                             let label = if dirty { format!("{name} •") } else { name.clone() };
-                            let text = if active { RichText::new(label).strong() } else { RichText::new(label).color(ui.visuals().weak_text_color()) };
+                            let text = if active { RichText::new(label) } else { RichText::new(label).color(ui.visuals().weak_text_color()) };
                             let r = ui.add(egui::Label::new(text).selectable(false).sense(Sense::click()));
                             if r.middle_clicked() {
                                 close = Some(id);

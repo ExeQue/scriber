@@ -63,6 +63,12 @@ impl Theme {
         }
     }
 
+    /// A selected or switched-on control: fill, text and icon colour, and hairline. The chrome
+    /// never fills with the accent; the selection colour marks what is on.
+    pub fn on_surface(&self) -> (Color32, Color32, Color32) {
+        (self.selection, palette::readable(self.text, self.selection, 4.5), palette::mix(self.selection, self.text, 0.25))
+    }
+
     pub fn grid_minor(&self) -> Color32 {
         palette::mix(self.material, self.grid, 0.45)
     }

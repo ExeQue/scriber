@@ -66,14 +66,22 @@ pub fn install(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 }
 
-/// A flat icon button; `on` draws it highlighted (a toggle).
+/// A flat icon button; `on` draws it on the selection surface (a toggle).
 pub fn button(ui: &mut Ui, icon: &str, on: bool, tip: &str) -> egui::Response {
-    ui.add(egui::Button::new(RichText::new(icon).size(15.0)).frame(on).min_size(egui::vec2(22.0, 22.0))).on_hover_text(tip)
+    let (fill, fg, line) = crate::gui::theme::get().on_surface();
+    let text = if on { RichText::new(icon).size(15.0).color(fg) } else { RichText::new(icon).size(15.0) };
+    ui.add(egui::Button::new(text).frame(on).fill(fill).stroke(egui::Stroke::new(1.0, line)).min_size(egui::vec2(22.0, 22.0))).on_hover_text(tip)
 }
 
-/// A red ✕ for deleting, as in the library dialog.
+/// An ✕ for deleting, as in the library dialog: quiet, red only under the pointer.
 pub fn delete(ui: &mut Ui, enabled: bool, tip: &str) -> egui::Response {
-    let red = egui::Color32::from_rgb(220, 70, 70);
-    let text = RichText::new(X).size(15.0).color(if enabled { red } else { red.gamma_multiply(0.35) });
-    ui.add_enabled(enabled, egui::Button::new(text).frame(false).min_size(egui::vec2(22.0, 22.0))).on_hover_text(tip).on_disabled_hover_text(tip)
+    ui.scope(|ui| {
+        let v = ui.visuals_mut();
+        v.widgets.inactive.fg_stroke.color = v.weak_text_color();
+        for w in [&mut v.widgets.hovered, &mut v.widgets.active] {
+            w.fg_stroke.color = v.error_fg_color;
+        }
+        ui.add_enabled(enabled, egui::Button::new(RichText::new(X).size(15.0)).frame(false).min_size(egui::vec2(22.0, 22.0))).on_hover_text(tip).on_disabled_hover_text(tip)
+    })
+    .inner
 }

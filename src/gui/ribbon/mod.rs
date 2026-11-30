@@ -58,9 +58,12 @@ struct Flyout {
 const HOLD: f64 = 0.35;
 
 /// Height of the panels' button area, and of one small button (three fit in a column).
-const BODY: f32 = 72.0;
-const SMALL: f32 = 22.0;
-const LARGE_ICON: f32 = 28.0;
+const BODY: f32 = 76.0;
+const SMALL: f32 = 24.0;
+const LARGE_ICON: f32 = 24.0;
+/// A large button: the icon's top, and the label's top under it (icon and label centred).
+const LARGE_TOP: f32 = 15.0;
+const LARGE_LABEL: f32 = LARGE_TOP + LARGE_ICON + 6.0;
 
 /// What a button shows: a command's painted icon (`None` is Select) or a symbol from the font.
 #[derive(Clone, Copy)]
@@ -78,7 +81,7 @@ impl App {
         ui.horizontal(|ui| {
             for (n, t) in Tab::ALL.into_iter().enumerate() {
                 let name = ["Home", "Annotate", "Parametric", "Arrange", "Laser", "View", "3D"][n];
-                if ui.selectable_label(self.ribbon.tab == t, RichText::new(name).size(14.0)).clicked() {
+                if ui.selectable_label(self.ribbon.tab == t, name).clicked() {
                     self.ribbon.tab = t;
                     self.ribbon.collapsed = false;
                 }
@@ -140,7 +143,7 @@ impl App {
         let response = sensed_button(ui, Sense::click_and_drag(), true, false, on, Icon::Variant(cmd, chosen), &format!("{label}  "));
         let rect = response.rect;
         let c = if ui.is_enabled() { ui.visuals().text_color() } else { ui.visuals().weak_text_color() };
-        let (x, y) = (rect.right() - 9.0, rect.top() + 12.0 + LARGE_ICON + 7.0);
+        let (x, y) = (rect.right() - 9.0, rect.top() + LARGE_LABEL + 8.0);
         ui.painter().add(egui::Shape::convex_polygon(vec![pos2(x - 3.5, y - 2.0), pos2(x + 3.5, y - 2.0), pos2(x, y + 2.0)], c, Stroke::NONE));
 
         let down = response.is_pointer_button_down_on();
@@ -189,7 +192,7 @@ impl App {
                         (true, false) => (v.selection.bg_fill.gamma_multiply(0.5), v.strong_text_color()),
                         _ => (Color32::TRANSPARENT, v.text_color()),
                     };
-                    ui.painter().rect_filled(rect, CornerRadius::same(3), bg);
+                    ui.painter().rect_filled(rect, CornerRadius::same(4), bg);
                     let icon = Rect::from_min_size(rect.min + vec2(5.0, 3.0), vec2(20.0, 20.0));
                     crate::gui::variant_icons::paint_variant(ui.painter(), icon, fg, cmd, n);
                     ui.painter().text(pos2(icon.right() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, *name, FontId::proportional(13.0), fg);
@@ -286,32 +289,34 @@ fn sensed_button(ui: &mut Ui, sense: Sense, large: bool, icon_only: bool, on: bo
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
     let visuals = ui.visuals();
-    let (bg, mut fg) = match (on, response.hovered()) {
-        (true, _) => (crate::gui::theme::get().accent, crate::gui::theme::get().on_accent),
-        (false, true) => (visuals.widgets.hovered.bg_fill, visuals.strong_text_color()),
-        (false, false) => (Color32::TRANSPARENT, visuals.text_color()),
+    // On: the selection surface with a hairline. The accent never fills a ribbon button.
+    let (bg, mut fg, line) = match (on, response.hovered()) {
+        (true, _) => crate::gui::theme::get().on_surface(),
+        (false, true) => (visuals.widgets.hovered.weak_bg_fill, visuals.text_color(), Color32::TRANSPARENT),
+        (false, false) => (Color32::TRANSPARENT, visuals.text_color(), Color32::TRANSPARENT),
     };
     if !ui.is_enabled() {
         fg = fg.gamma_multiply(0.4);
     }
     let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(4), bg);
+    painter.rect(rect, CornerRadius::same(4), bg, Stroke::new(1.0, line), egui::StrokeKind::Inside);
     let icon_rect = if large {
-        Rect::from_center_size(pos2(rect.center().x, rect.top() + 6.0 + LARGE_ICON / 2.0), vec2(LARGE_ICON, LARGE_ICON))
+        Rect::from_min_size(pos2(rect.center().x - LARGE_ICON / 2.0, rect.top() + LARGE_TOP), vec2(LARGE_ICON, LARGE_ICON))
     } else {
         Rect::from_min_size(rect.min, vec2(SMALL, SMALL)).shrink(3.0)
     };
     match icon {
         Icon::Cmd(cmd) => paint_icon(painter, icon_rect, fg, cmd),
+        // A 12 px chip in the layer colour, edged with a faint hairline so pale colours show.
         Icon::Swatch(c) => {
-            painter.rect_filled(icon_rect.shrink(4.0), CornerRadius::same(4), c);
-            painter.rect_stroke(icon_rect.shrink(4.0), CornerRadius::same(4), Stroke::new(1.0, fg), egui::StrokeKind::Outside);
+            let chip = Rect::from_center_size(icon_rect.center(), vec2(12.0, 12.0));
+            painter.rect(chip, CornerRadius::same(2), c, Stroke::new(1.0, visuals.text_color().gamma_multiply(0.3)), egui::StrokeKind::Inside);
         }
         Icon::Variant(cmd, n) => crate::gui::variant_icons::paint_variant(painter, icon_rect, fg, cmd, n),
         Icon::Glyph(g) => _ = painter.text(icon_rect.center(), egui::Align2::CENTER_CENTER, g, FontId::proportional(icon_rect.height()), fg),
     }
     if large {
-        painter.galley(pos2(rect.center().x - galley.size().x / 2.0, rect.top() + 12.0 + LARGE_ICON), galley, fg);
+        painter.galley(pos2(rect.center().x - galley.size().x / 2.0, rect.top() + LARGE_LABEL), galley, fg);
     } else if !icon_only {
         painter.galley(pos2(rect.left() + SMALL + 2.0, rect.center().y - galley.size().y / 2.0), galley, fg);
     }

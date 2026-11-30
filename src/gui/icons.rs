@@ -70,21 +70,24 @@ fn constraint_help(k: Kind) -> &'static str {
     }
 }
 
-/// A rounded toggle with an optional colour dot.
+/// A toggle with an optional colour dot; on, it shows the selection surface.
 pub(super) fn pill(ui: &mut egui::Ui, on: bool, dot: Option<Color32>, text: &str) -> egui::Response {
     let visuals = ui.visuals().clone();
-    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(13.5), visuals.text_color());
+    let galley = ui.painter().layout_no_wrap(text.to_string(), egui::FontId::proportional(13.0), visuals.text_color());
     let pad = vec2(10.0, 5.0);
     let dot_w = if dot.is_some() { 14.0 } else { 0.0 };
     let size = vec2(galley.size().x + dot_w, galley.size().y) + pad * 2.0;
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let (bg, stroke, fg) = match (on, response.hovered()) {
-        (true, _) => (crate::gui::theme::get().accent, Stroke::NONE, crate::gui::theme::get().on_accent),
-        (false, true) => (visuals.widgets.hovered.bg_fill, Stroke::new(1.0, visuals.widgets.hovered.bg_stroke.color), visuals.strong_text_color()),
+        (true, _) => {
+            let (fill, fg, line) = crate::gui::theme::get().on_surface();
+            (fill, Stroke::new(1.0, line), fg)
+        }
+        (false, true) => (visuals.widgets.hovered.weak_bg_fill, Stroke::new(1.0, visuals.widgets.hovered.bg_stroke.color), visuals.text_color()),
         (false, false) => (visuals.widgets.inactive.weak_bg_fill, Stroke::new(1.0, visuals.widgets.noninteractive.bg_stroke.color), visuals.text_color()),
     };
     let painter = ui.painter();
-    painter.rect(rect, CornerRadius::same(255), bg, stroke, egui::StrokeKind::Inside);
+    painter.rect(rect, CornerRadius::same(4), bg, stroke, egui::StrokeKind::Inside);
     let mut x = rect.left() + pad.x;
     if let Some(c) = dot {
         painter.circle(pos2(x + 4.0, rect.center().y), 4.5, c, Stroke::new(1.0, Color32::from_white_alpha(if on { 200 } else { 60 })));
@@ -293,5 +296,5 @@ pub(super) fn paint_icon(p: &egui::Painter, r: Rect, c: Color32, cmd: Option<Cmd
 /// Background-ish colour to punch the subtracted circle out of the filled one.
 fn ui_bg_hint(fg: Color32) -> Color32 {
     let t = crate::gui::theme::get();
-    if fg == t.on_accent { t.accent } else { t.panel }
+    if fg == t.on_surface().1 { t.selection } else { t.panel }
 }
