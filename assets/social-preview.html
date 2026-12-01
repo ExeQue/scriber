@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- Source of social-preview.png (GitHub social preview, 1280×640). Render with headless Chrome:
+     chrome-headless-shell --hide-scrollbars --window-size=1280,640 --screenshot=social-preview.png social-preview.html -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    position: relative;
+    font-family: "Ubuntu", "Segoe UI", "Noto Sans", sans-serif;
+    color: #f3e6d2;
+    background:
+      linear-gradient(#ffffff08 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, #ffffff08 1px, transparent 1px) 0 0 / 32px 32px,
+      radial-gradient(circle at 18% 30%, #3a2716 0, #1b1511 60%);
+  }
+  .copy { position: absolute; left: 80px; top: 120px; width: 520px; }
+  .brand { display: flex; align-items: center; gap: 28px; }
+  .brand img { width: 120px; height: 120px; filter: drop-shadow(0 10px 24px #0008); }
+  h1 { margin: 0; font-size: 96px; font-weight: 700; letter-spacing: -2px; }
+  .tagline { margin: 36px 0 0; font-size: 34px; line-height: 1.3; color: #e2c08e; }
+  .tags { margin-top: 40px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .tags span {
+    font-size: 18px; padding: 6px 14px; border-radius: 999px;
+    border: 1.5px solid #e2c08e55; color: #f3e6d2cc;
+  }
+  .tags span.mcp { border-color: #ff4d2e; color: #ffb39f; }
+  .shot {
+    position: absolute; left: 625px; top: 95px; width: 520px;
+    border-radius: 10px; overflow: hidden;
+    box-shadow: 0 30px 80px #000c, 0 0 0 1px #ffffff1a;
+    transform: rotate(-2deg);
+  }
+  .shot img { display: block; width: 100%; }
+  .rocket {
+    position: absolute; left: 1010px; top: 34px; width: 210px; height: 572px;
+    border-radius: 14px; background: #eeeeec;
+    box-shadow: 0 30px 80px #000c, 0 0 0 1px #ffffff1a;
+    transform: rotate(2deg);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .rocket img { height: 540px; }
+  .beam {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 6px;
+    background: linear-gradient(90deg, transparent, #ff4d2e 30%, #ffb347 50%, #ff4d2e 70%, transparent);
+    opacity: .85;
+  }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="brand">
+      <img src="../docs/public/logo.svg" alt="">
+      <h1>Scriber</h1>
+    </div>
+    <p class="tagline">2D CAD for laser cutters, made for AI agents and the people who steer them.</p>
+    <div class="tags">
+      <span class="mcp">MCP server</span>
+      <span>Constraints</span>
+      <span>xTool .xs</span>
+      <span>3D assembly</span>
+    </div>
+  </div>
+  <div class="shot"><img src="social-screenshot.webp" alt=""></div>
+  <div class="rocket"><img src="social-rocket.webp" alt=""></div>
+  <div class="beam"></div>
+</body>
+</html>
