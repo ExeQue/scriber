@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, the editor started by an agent's `scriber mcp` no longer closes when that agent's
+  session ends (WSL and the Claude app run it in a job that took the editor down with it).
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
