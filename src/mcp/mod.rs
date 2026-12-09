@@ -64,7 +64,16 @@ fn launch_gui() -> std::io::Result<()> {
         use std::os::windows::process::CommandExt;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
-        cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
+        // Agents (WSL, the Claude app) run this relay inside a job object that kills its processes
+        // when the agent's session ends; break away so the GUI outlives the agent that started it.
+        const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
+        let flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+        cmd.creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB);
+        if cmd.spawn().is_ok() {
+            return Ok(());
+        }
+        // A job that does not allow breaking away refuses the spawn: start it inside the job then.
+        cmd.creation_flags(flags);
     }
     cmd.spawn()?;
     Ok(())
