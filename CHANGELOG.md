@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The editor's MCP port is now 7821 (was 47821). With WSL's mirrored networking, 47821 could fall in
+  the block of ports WSL holds back on Windows, and then the editor could not serve MCP. Run
+  `scriber agents add` (or **Connect** in the agents window) again so agents get the new address.
+
 ## [0.6.2] - 2026-12-10
 
 ### Fixed
