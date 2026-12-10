@@ -270,6 +270,7 @@ struct App {
 pub fn run(file: Option<PathBuf>) -> anyhow::Result<()> {
     #[cfg(windows)]
     detach_console();
+    mcp::hold_editor_lock();
     let saved = settings::load();
     let ws = Workspace::new(Document::new(300.0, 200.0));
     if let Some(f) = &file {

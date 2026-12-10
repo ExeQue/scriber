@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `scriber mcp` no longer opens one more editor window for every agent request when Scriber is open
+  but does not answer (its port taken by another program); it tells the agent why instead.
+
 ## [0.6.1] - 2026-12-09
 
 ### Fixed
