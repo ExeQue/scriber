@@ -8,7 +8,7 @@ Notes for AI coding agents working on Scriber's code. User-facing docs are in `d
 One Rust 2024 binary (`src/main.rs`): the egui/eframe editor (`scriber [FILE]`), the MCP stdio
 bridge (`scriber mcp`), a GUI-less MCP server (`scriber mcp --headless`) and agent setup
 (`scriber agents`). While the editor runs it serves MCP over streamable HTTP on
-`http://127.0.0.1:47821/mcp` (`SCRIBER_PORT` changes the port).
+`http://127.0.0.1:7821/mcp` (`SCRIBER_PORT` changes the port).
 
 ## Map
 

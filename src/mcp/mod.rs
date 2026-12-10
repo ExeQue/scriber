@@ -13,7 +13,7 @@ use crate::model::{Document, Workspace};
 use rmcp::ServiceExt;
 use std::sync::Arc;
 
-pub const DEFAULT_PORT: u16 = 47821;
+pub const DEFAULT_PORT: u16 = 7821;
 
 pub fn port() -> u16 {
     std::env::var("SCRIBER_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT)

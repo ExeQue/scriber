@@ -40,7 +40,7 @@ backup next to the file (`*.scriber.bak`).
 
 ## How the connection works
 
-The editor serves MCP at `http://127.0.0.1:47821/mcp` (the environment variable `SCRIBER_PORT`
+The editor serves MCP at `http://127.0.0.1:7821/mcp` (the environment variable `SCRIBER_PORT`
 changes the port). Only your own computer can reach it.
 
 - Agents that take a URL are given that address.
@@ -61,6 +61,13 @@ On Windows, Scriber also finds agents inside WSL distributions (for example Clau
 installed in Ubuntu). When WSL can reach Windows' `127.0.0.1` (mirrored networking), the agent gets
 the same URL; otherwise it gets the bridge through the Windows program. The agents window and
 `scriber agents add` say which one was used.
+
+With mirrored networking, WSL holds back a block of Windows ports for its own outgoing connections
+(the range in `/proc/sys/net/ipv4/ip_local_port_range` inside WSL). Windows programs cannot listen
+on those ports, and the block can move when WSL restarts. Scriber's port, 7821, lies below them.
+Scriber 0.6.2 and older used 47821, which could fall inside that block: then the editor could not
+serve MCP. After updating, run **Connect** (or `scriber agents add`) again so agents get the new
+address.
 
 ## The Scriber skill
 

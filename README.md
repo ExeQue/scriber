@@ -14,7 +14,7 @@ OSNAP/POLAR), so users of those feel at home quickly.
 
 ## Features
 
-- **MCP server for agents**: streamable HTTP on `127.0.0.1:47821` while the editor runs, plus a stdio
+- **MCP server for agents**: streamable HTTP on `127.0.0.1:7821` while the editor runs, plus a stdio
   bridge (`scriber mcp`) for agents that only speak stdio. One click (or `scriber agents add`) connects
   the agents it finds and installs the Scriber agent skill where the agent supports skills.
 - **Precise 2D CAD**: lines, polylines, arcs, curves, rectangles, polygons, text; fillet, chamfer,
