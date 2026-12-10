@@ -50,7 +50,37 @@ pub fn relay(headless: bool) -> anyhow::Result<()> {
     })
 }
 
+/// The lock file a running editor holds (`<config>/editor.lock`).
+fn editor_lock() -> std::io::Result<std::fs::File> {
+    let dir = crate::library::sources::config_dir();
+    std::fs::create_dir_all(&dir)?;
+    std::fs::OpenOptions::new().create(true).write(true).truncate(false).open(dir.join("editor.lock"))
+}
+
+/// Called by the editor at start: holds the lock for as long as it runs (the OS lets go when it exits).
+pub fn hold_editor_lock() {
+    if let Ok(f) = editor_lock()
+        && f.try_lock().is_ok()
+    {
+        std::mem::forget(f);
+    }
+}
+
+/// Whether an editor is running (holds the lock), whether or not its MCP endpoint answers.
+fn editor_running() -> bool {
+    editor_lock().is_ok_and(|f| matches!(f.try_lock(), Err(std::fs::TryLockError::WouldBlock)))
+}
+
 fn launch_gui() -> std::io::Result<()> {
+    // An editor that runs but does not answer (its port taken by another program) must not make every
+    // agent request open one more window.
+    if editor_running() {
+        return Err(std::io::Error::other(format!(
+            "Scriber is open but does not answer on port {}: another program may hold the port \
+             (Scriber's status bar says why). Close Scriber and open it again, or set SCRIBER_PORT.",
+            port()
+        )));
+    }
     let mut cmd = std::process::Command::new(std::env::current_exe()?);
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     #[cfg(unix)]
@@ -77,4 +107,19 @@ fn launch_gui() -> std::io::Result<()> {
     }
     cmd.spawn()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_second_editor_while_one_holds_the_lock() {
+        assert!(!editor_running());
+        hold_editor_lock();
+        assert!(editor_running());
+        // Refused before it would spawn anything.
+        let err = launch_gui().unwrap_err().to_string();
+        assert!(err.contains("does not answer on port"), "{err}");
+    }
 }
